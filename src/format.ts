@@ -129,8 +129,9 @@ export const HELP_TEXT = [
   '/windwatcher              report on this channel',
   '/windwatcher share        post the report in the channel',
   '/windwatcher daily        show the daily setting',
-  '/windwatcher daily 09:00  set daily at 09:00',
-  '/windwatcher daily off    stop daily reports',
+  '/windwatcher on           pick a time for the daily report',
+  '/windwatcher on 09:00     set it directly',
+  '/windwatcher off          stop daily reports',
   '/windwatcher help         show this help',
   '```',
 ].join('\n');

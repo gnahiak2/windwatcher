@@ -60,6 +60,7 @@ function makeDeps(overrides: Partial<HandlerDeps> = {}): HandlerDeps & {
 
 function makeInput(overrides: Partial<{ text: string; channelId: string; userId: string }> = {}) {
   const replies: string[] = [];
+  const pickerCalls: string[] = [];
   return {
     input: {
       text: "",
@@ -68,9 +69,13 @@ function makeInput(overrides: Partial<{ text: string; channelId: string; userId:
       reply: vi.fn(async (text: string) => {
         replies.push(text);
       }),
+      replyPicker: vi.fn(async (initialTime: string) => {
+        pickerCalls.push(initialTime);
+      }),
       ...overrides,
     },
     replies,
+    pickerCalls,
   };
 }
 
@@ -112,7 +117,7 @@ describe("createHandler", () => {
 
     expect(replies).toHaveLength(1);
     expect(replies[0]).toContain("/windwatcher");
-    expect(replies[0]).toContain("daily 09:00");
+    expect(replies[0]).toContain("on 09:00");
     expect(deps.readChannel).not.toHaveBeenCalled();
   });
 
@@ -123,7 +128,7 @@ describe("createHandler", () => {
 
     await handler(input);
 
-    expect(replies).toEqual(["daily report is off."]);
+    expect(replies).toEqual(["daily report is off. run /windwatcher on to turn it on."]);
   });
 
   it("daily-show replies on when setting exists", async () => {
@@ -158,6 +163,63 @@ describe("createHandler", () => {
     expect(deps.store.remove).toHaveBeenCalledWith("C123");
     expect(deps.storeData.has("C123")).toBe(false);
     expect(replies).toEqual(["daily report is off."]);
+  });
+
+  it("on with no setting offers 09:00 and does not change the store", async () => {
+    const deps = makeDeps();
+    const handler = createHandler(deps);
+    const { input, replies, pickerCalls } = makeInput({ text: "on" });
+
+    await handler(input);
+
+    expect(pickerCalls).toEqual(["09:00"]);
+    expect(replies).toHaveLength(0);
+    expect(deps.store.set).not.toHaveBeenCalled();
+    expect((deps.store.remove as any).mock?.calls?.length ?? 0).toBe(0);
+    expect(deps.storeData.size).toBe(0);
+    expect(deps.readChannel).not.toHaveBeenCalled();
+  });
+
+  it("on with a stored 17:30 offers 17:30", async () => {
+    const deps = makeDeps();
+    deps.storeData.set("C123", {
+      channelId: "C123",
+      time: "17:30",
+      timeZone: "America/New_York",
+      lastPostedDate: "2026-03-15",
+    });
+    const handler = createHandler(deps);
+    const { input, replies, pickerCalls } = makeInput({ text: "on" });
+
+    await handler(input);
+
+    expect(pickerCalls).toEqual(["17:30"]);
+    expect(replies).toHaveLength(0);
+    expect(deps.store.set).not.toHaveBeenCalled();
+    expect(deps.readChannel).not.toHaveBeenCalled();
+  });
+
+  it("a replyPicker failure is logged and gives the generic error reply", async () => {
+    const boom = new Error("picker boom");
+    const deps = makeDeps();
+    const handler = createHandler(deps);
+    const replies: string[] = [];
+    const input = {
+      text: "on",
+      channelId: "C123",
+      userId: "U1",
+      reply: vi.fn(async (text: string) => {
+        replies.push(text);
+      }),
+      replyPicker: vi.fn(async () => {
+        throw boom;
+      }),
+    };
+
+    await handler(input);
+
+    expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
+    expect(replies).toEqual(["that check failed. try again in a minute."]);
   });
 
   it("daily-set saves and replies starting tomorrow when time already passed today", async () => {
@@ -370,6 +432,7 @@ describe("createHandler", () => {
       reply: vi.fn(async () => {
         throw replyErr;
       }),
+      replyPicker: vi.fn(async () => {}),
     };
 
     await expect(handler(input)).resolves.toBeUndefined();
@@ -392,6 +455,7 @@ describe("createHandler", () => {
       reply: vi.fn(async () => {
         throw replyErr;
       }),
+      replyPicker: vi.fn(async () => {}),
     };
 
     await expect(handler(input)).resolves.toBeUndefined();

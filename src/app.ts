@@ -21,6 +21,8 @@ export interface CommandInput {
   userId: string;
   /** Sends a private reply. */
   reply(text: string): Promise<void>;
+  /** Sends a private time picker. */
+  replyPicker(initialTime: string): Promise<void>;
 }
 
 const NOT_IN_CHANNEL_REPLY =
@@ -82,7 +84,7 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
               `daily report is on: ${setting.time} (${setting.timeZone}).`,
             );
           } else {
-            await safeReply("daily report is off.");
+            await safeReply("daily report is off. run /windwatcher on to turn it on.");
           }
           return;
         }
@@ -90,6 +92,12 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
         case "daily-off": {
           await deps.store.remove(input.channelId);
           await safeReply("daily report is off.");
+          return;
+        }
+
+        case "daily-pick": {
+          const setting = deps.store.get(input.channelId);
+          await input.replyPicker(setting?.time ?? "09:00");
           return;
         }
 

@@ -49,6 +49,7 @@ export type Command =
   | { kind: "daily-show" }
   | { kind: "daily-off" }
   | { kind: "daily-set"; time: string }
+  | { kind: "daily-pick" }
   | { kind: "help" };
 
 export interface DailySetting {

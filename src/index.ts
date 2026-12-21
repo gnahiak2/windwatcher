@@ -2,12 +2,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { App } from "@slack/bolt";
+import type { BlockAction } from "@slack/bolt";
 import type { WebClient } from "@slack/web-api";
 import { DailyStore, createTicker } from "./schedule.js";
 import { buildReport } from "./measure.js";
 import { formatReport } from "./format.js";
 import { createHandler } from "./app.js";
 import { NotInChannelError, readChannel } from "./reader.js";
+import { PICKER_ON_ACTION, PICKER_TIME_ACTION, buildPicker, readPickedTime } from "./picker.js";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -99,6 +101,56 @@ app.command("/windwatcher", async ({ command, ack, respond }) => {
     userId: command.user_id,
     reply: async (text: string) => {
       await respond({ text, response_type: "ephemeral" });
+    },
+    replyPicker: async (initialTime: string) => {
+      await respond({ ...buildPicker(initialTime), response_type: "ephemeral" });
+    },
+  });
+});
+
+app.action(PICKER_TIME_ACTION, async ({ ack }) => {
+  await ack();
+});
+
+app.action(PICKER_ON_ACTION, async ({ ack, body, respond }) => {
+  await ack();
+
+  if (body.type !== "block_actions") {
+    return;
+  }
+
+  const channelId = body.channel?.id;
+  if (channelId === undefined) {
+    return;
+  }
+
+  const userId = body.user.id;
+  const selectedTime = readPickedTime(body.state);
+
+  const reply = async (text: string): Promise<void> => {
+    try {
+      await respond({ text, response_type: "ephemeral", replace_original: false });
+    } catch (err) {
+      logError(channelId, err);
+    }
+  };
+
+  if (selectedTime === null) {
+    await reply("pick a time first.");
+    return;
+  }
+
+  await handler({
+    text: `on ${selectedTime}`,
+    channelId,
+    userId,
+    reply,
+    replyPicker: async (initialTime: string) => {
+      try {
+        await respond({ ...buildPicker(initialTime), response_type: "ephemeral", replace_original: false });
+      } catch (err) {
+        logError(channelId, err);
+      }
     },
   });
 });

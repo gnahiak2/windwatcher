@@ -6,8 +6,9 @@ windwatcher is a Slack bot that tells you how dead a channel is. you can ask for
 
 - `/windwatcher` posts a private deadness report for the current channel.
 - `/windwatcher share` posts the report in the channel.
-- `/windwatcher daily 09:00` schedules a daily report for this channel.
-- `/windwatcher daily off` turns the daily report off.
+- `/windwatcher on` shows a private time picker with a "turn on" button for the daily report.
+- `/windwatcher on 09:00` sets the daily report time directly.
+- `/windwatcher off` turns the daily report off.
 - `/windwatcher daily` shows the current daily setting.
 - `/windwatcher help` shows usage.
 
@@ -21,6 +22,8 @@ the report counts human messages from the last 30 days (or fewer for a young cha
 4. create the app.
 
 the manifest turns on Socket Mode, adds the `/windwatcher` command, and requests only these bot scopes: `commands`, `chat:write`, `channels:history`, `groups:history`, `channels:read`, `groups:read`, `users:read`. it does not use event subscriptions.
+
+if you created the Slack app from an older manifest, paste the updated [`manifest.json`](./manifest.json) into your app's **App Manifest** page, because the picker needs interactivity turned on.
 
 ## get the tokens
 
@@ -103,12 +106,13 @@ if it is not in the channel, it will ask you to invite it.
 
 - `/windwatcher` — show a private report for this channel.
 - `/windwatcher share` — post the report in this channel.
+- `/windwatcher on` — show a private time picker with a "turn on" button for the daily report.
+- `/windwatcher on 09:00` — post a report here every day at 09:00 in your timezone.
+- `/windwatcher off` — stop the daily report for this channel.
 - `/windwatcher daily` — show the daily report setting for this channel.
-- `/windwatcher daily 09:00` — post a report here every day at 09:00 in your timezone.
-- `/windwatcher daily off` — stop the daily report for this channel.
 - `/windwatcher help` — show command help.
 
-daily times use 24-hour `HH:MM`. the confirmation tells you which timezone was used. anyone in the channel can change the daily setting.
+daily times use 24-hour `HH:MM`. `/windwatcher on` shows a private time picker with a "turn on" button; times are in the Slack timezone of the person who sets it. the confirmation tells you which timezone was used. anyone in the channel can change the daily setting. `daily 09:00` and `daily off` still work.
 
 ## how the score works
 

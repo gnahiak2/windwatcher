@@ -65,6 +65,71 @@ describe('parseCommand', () => {
     expect(parseCommand('  daily   09:00  ')).toEqual({ kind: 'daily-set', time: '09:00' });
   });
 
+  // On/off commands
+  it('on is daily-pick', () => {
+    expect(parseCommand('on')).toEqual({ kind: 'daily-pick' });
+  });
+
+  it('ON uppercase is daily-pick', () => {
+    expect(parseCommand('ON')).toEqual({ kind: 'daily-pick' });
+  });
+
+  it('on with extra spaces is daily-pick', () => {
+    expect(parseCommand('  on  ')).toEqual({ kind: 'daily-pick' });
+  });
+
+  it('on 09:00 is daily-set', () => {
+    expect(parseCommand('on 09:00')).toEqual({ kind: 'daily-set', time: '09:00' });
+  });
+
+  it('on 9:00 normalizes to 09:00', () => {
+    expect(parseCommand('on 9:00')).toEqual({ kind: 'daily-set', time: '09:00' });
+  });
+
+  it('ON 9:00 uppercase normalizes to 09:00', () => {
+    expect(parseCommand('ON 9:00')).toEqual({ kind: 'daily-set', time: '09:00' });
+  });
+
+  it('on with extra spaces around time', () => {
+    expect(parseCommand('  on   09:00  ')).toEqual({ kind: 'daily-set', time: '09:00' });
+  });
+
+  it('on with invalid time is help', () => {
+    expect(parseCommand('on 24:00')).toEqual({ kind: 'help' });
+  });
+
+  it('on with invalid minute is help', () => {
+    expect(parseCommand('on 09:60')).toEqual({ kind: 'help' });
+  });
+
+  it('on with malformed time is help', () => {
+    expect(parseCommand('on 9am')).toEqual({ kind: 'help' });
+  });
+
+  it('on with trailing words is help', () => {
+    expect(parseCommand('on 09:00 extra')).toEqual({ kind: 'help' });
+  });
+
+  it('on with trailing words after bare on is help', () => {
+    expect(parseCommand('on now')).toEqual({ kind: 'help' });
+  });
+
+  it('off is daily-off', () => {
+    expect(parseCommand('off')).toEqual({ kind: 'daily-off' });
+  });
+
+  it('OFF uppercase is daily-off', () => {
+    expect(parseCommand('OFF')).toEqual({ kind: 'daily-off' });
+  });
+
+  it('off with extra spaces is daily-off', () => {
+    expect(parseCommand('  off  ')).toEqual({ kind: 'daily-off' });
+  });
+
+  it('off with trailing words is help', () => {
+    expect(parseCommand('off now')).toEqual({ kind: 'help' });
+  });
+
   // Invalid times -> help
   it('invalid time 24:00 is help', () => {
     expect(parseCommand('daily 24:00')).toEqual({ kind: 'help' });

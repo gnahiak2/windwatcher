@@ -62,6 +62,29 @@ export function parseCommand(text: string): Command {
     // Trailing words -> help
     return { kind: 'help' };
   }
+
+  if (first === 'on') {
+    if (parts.length === 1) {
+      return { kind: 'daily-pick' };
+    }
+
+    if (parts.length === 2) {
+      const time = normalizeTime(parts[1]);
+      if (time === null) {
+        return { kind: 'help' };
+      }
+      return { kind: 'daily-set', time };
+    }
+
+    return { kind: 'help' };
+  }
+
+  if (first === 'off') {
+    if (parts.length > 1) {
+      return { kind: 'help' };
+    }
+    return { kind: 'daily-off' };
+  }
   
   return { kind: 'help' };
 }
