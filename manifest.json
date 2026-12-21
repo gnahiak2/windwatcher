@@ -1,0 +1,40 @@
+{
+  "display_information": {
+    "name": "windwatcher",
+    "description": "Reports how dead a Slack channel is.",
+    "background_color": "#2c2d30"
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "windwatcher",
+      "always_online": false
+    },
+    "slash_commands": [
+      {
+        "command": "/windwatcher",
+        "description": "Check how dead this channel is",
+        "usage_hint": "[share | daily [HH:MM|off] | help]",
+        "should_escape": false
+      }
+    ]
+  },
+  "oauth_config": {
+    "scopes": {
+      "bot": [
+        "commands",
+        "chat:write",
+        "channels:history",
+        "groups:history",
+        "channels:read",
+        "groups:read",
+        "users:read"
+      ]
+    }
+  },
+  "settings": {
+    "socket_mode_enabled": true,
+    "org_deploy_enabled": false,
+    "is_hosted": false,
+    "token_rotation_enabled": false
+  }
+}

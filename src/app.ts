@@ -1,0 +1,134 @@
+import { parseCommand } from "./command.js";
+import { formatReport, HELP_TEXT } from "./format.js";
+import { buildReport } from "./measure.js";
+import { localDateTime, newSetting } from "./schedule.js";
+import type { DailyStore } from "./store.js";
+import type { ChannelSnapshot } from "./types.js";
+
+export interface HandlerDeps {
+  readChannel(channelId: string): Promise<ChannelSnapshot>;
+  getTimeZone(userId: string): Promise<string>;
+  postMessage(channelId: string, text: string): Promise<void>;
+  isNotInChannel(error: unknown): boolean;
+  store: Pick<DailyStore, "get" | "set" | "remove">;
+  now(): number;
+  logError(channelId: string, error: unknown): void;
+}
+
+export interface CommandInput {
+  text: string;
+  channelId: string;
+  userId: string;
+  /** Sends a private reply. */
+  reply(text: string): Promise<void>;
+}
+
+const NOT_IN_CHANNEL_REPLY =
+  "i can't see this channel yet. run /invite @windwatcher and try again.";
+const GENERIC_ERROR_REPLY = "that check failed. try again in a minute.";
+
+export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promise<void> {
+  return async function handle(input: CommandInput): Promise<void> {
+    const safeReply = async (text: string): Promise<boolean> => {
+      try {
+        await input.reply(text);
+        return true;
+      } catch (err) {
+        deps.logError(input.channelId, err);
+        return false;
+      }
+    };
+
+    const replyError = async (err: unknown): Promise<void> => {
+      if (deps.isNotInChannel(err)) {
+        await safeReply(NOT_IN_CHANNEL_REPLY);
+        return;
+      }
+      deps.logError(input.channelId, err);
+      await safeReply(GENERIC_ERROR_REPLY);
+    };
+
+    try {
+      const command = parseCommand(input.text);
+
+      switch (command.kind) {
+        case "check": {
+          const snapshot = await deps.readChannel(input.channelId);
+          const report = buildReport(snapshot);
+          await safeReply(formatReport(report));
+          return;
+        }
+
+        case "share": {
+          const snapshot = await deps.readChannel(input.channelId);
+          const report = buildReport(snapshot);
+          try {
+            await deps.postMessage(input.channelId, formatReport(report));
+          } catch (err) {
+            await replyError(err);
+          }
+          return;
+        }
+
+        case "help": {
+          await safeReply(HELP_TEXT);
+          return;
+        }
+
+        case "daily-show": {
+          const setting = deps.store.get(input.channelId);
+          if (setting) {
+            await safeReply(
+              `daily report is on: ${setting.time} (${setting.timeZone}).`,
+            );
+          } else {
+            await safeReply("daily report is off.");
+          }
+          return;
+        }
+
+        case "daily-off": {
+          await deps.store.remove(input.channelId);
+          await safeReply("daily report is off.");
+          return;
+        }
+
+        case "daily-set": {
+          // Prove the channel can be read first.
+          await deps.readChannel(input.channelId);
+          // Then get the caller's timezone.
+          const timeZone = await deps.getTimeZone(input.userId);
+          // Build the setting using the stored setting as it is at that moment.
+          const existing = deps.store.get(input.channelId);
+          const nowMs = deps.now();
+          const setting = newSetting(
+            input.channelId,
+            command.time,
+            timeZone,
+            nowMs,
+            existing,
+          );
+          // Save it.
+          await deps.store.set(setting);
+          // Reply only after save succeeds.
+          const today = localDateTime(nowMs, timeZone).date;
+          const starts = setting.lastPostedDate === today ? "tomorrow" : "today";
+          await safeReply(
+            `daily report set for ${setting.time} (${setting.timeZone}), starting ${starts}.`,
+          );
+          return;
+        }
+
+        default: {
+          // Exhaustiveness guard; treat as help.
+          const _exhaustive: never = command;
+          void _exhaustive;
+          await safeReply(HELP_TEXT);
+          return;
+        }
+      }
+    } catch (err) {
+      await replyError(err);
+    }
+  };
+}

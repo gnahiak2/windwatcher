@@ -1,0 +1,67 @@
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Bun
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Reads the Bun version from packageManager in package.json.
+      - uses: oven-sh/setup-bun@v2
+
+      - run: bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: bun run typecheck
+
+      - name: Test
+        # Still run when the typecheck fails, so one run shows both results.
+        if: ${{ !cancelled() }}
+        run: bun test
+
+  docker:
+    name: Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Compose needs the file to exist. These are the empty placeholders.
+      - run: cp .env.example .env
+
+      - run: docker compose config --quiet
+
+      - run: docker compose build
+
+      - name: Settings folder is writable
+        run: >
+          docker compose run --rm --no-deps windwatcher
+          sh -c 'touch data/check && mv data/check data/check2 && rm data/check2'
+
+      - name: Stops with a clear message when tokens are missing
+        run: |
+          if output=$(docker compose run --rm --no-deps windwatcher 2>&1); then
+            echo "Expected a failure without tokens"
+            exit 1
+          fi
+          echo "$output"
+          grep -q "Missing or placeholder token: SLACK_BOT_TOKEN, SLACK_APP_TOKEN" <<< "$output"

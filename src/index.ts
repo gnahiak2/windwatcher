@@ -1,0 +1,178 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+import { App } from "@slack/bolt";
+import type { WebClient } from "@slack/web-api";
+import { DailyStore, createTicker } from "./schedule.js";
+import { buildReport } from "./measure.js";
+import { formatReport } from "./format.js";
+import { createHandler } from "./app.js";
+import { NotInChannelError, readChannel } from "./reader.js";
+
+const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+dotenv.config({ path: path.resolve(projectRoot, ".env") });
+
+function isMissingOrPlaceholder(value: string | undefined, placeholder: string): boolean {
+  if (value === undefined) return true;
+  const trimmed = value.trim();
+  return trimmed.length === 0 || trimmed === placeholder;
+}
+
+const tokenChecks: Array<{ name: string; value: string | undefined; placeholder: string }> = [
+  { name: "SLACK_BOT_TOKEN", value: process.env.SLACK_BOT_TOKEN, placeholder: "xoxb-" },
+  { name: "SLACK_APP_TOKEN", value: process.env.SLACK_APP_TOKEN, placeholder: "xapp-" },
+];
+
+const missing = tokenChecks
+  .filter((t) => isMissingOrPlaceholder(t.value, t.placeholder))
+  .map((t) => t.name);
+
+if (missing.length > 0) {
+  console.error(`Missing or placeholder token: ${missing.join(", ")}`);
+  process.exit(1);
+}
+
+const botToken = process.env.SLACK_BOT_TOKEN!.trim();
+const appToken = process.env.SLACK_APP_TOKEN!.trim();
+
+const dataPath = path.resolve(projectRoot, "data", "daily.json");
+
+let store: DailyStore;
+try {
+  store = await DailyStore.open(dataPath);
+} catch (err) {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`windwatcher: could not open settings: ${message}`);
+  process.exit(1);
+}
+
+function getSlackErrorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const data = (error as { data?: unknown }).data;
+  if (typeof data !== "object" || data === null) return undefined;
+  const code = (data as { error?: unknown }).error;
+  return typeof code === "string" && code.length > 0 ? code : undefined;
+}
+
+function describeError(error: unknown): string {
+  return getSlackErrorCode(error) ?? (error instanceof Error ? error.name : "Error");
+}
+
+function logError(channelId: string, error: unknown): void {
+  console.error(`windwatcher: ${channelId}: ${describeError(error)}`);
+}
+
+async function getTimeZone(client: WebClient, userId: string): Promise<string> {
+  const result = await client.users.info({ user: userId });
+  const tz = result.user?.tz;
+  if (typeof tz !== "string" || tz.length === 0) {
+    throw new Error("missing timezone");
+  }
+  return tz;
+}
+
+const app = new App({
+  token: botToken,
+  appToken,
+  socketMode: true,
+  deferInitialization: true,
+});
+
+const handler = createHandler({
+  readChannel: (channelId: string) => readChannel(app.client, channelId, Date.now()),
+  getTimeZone: (userId: string) => getTimeZone(app.client, userId),
+  postMessage: async (channelId: string, text: string) => {
+    await app.client.chat.postMessage({ channel: channelId, text });
+  },
+  isNotInChannel: (error: unknown) => error instanceof NotInChannelError,
+  store,
+  now: () => Date.now(),
+  logError,
+});
+
+app.command("/windwatcher", async ({ command, ack, respond }) => {
+  await ack();
+  await handler({
+    text: command.text,
+    channelId: command.channel_id,
+    userId: command.user_id,
+    reply: async (text: string) => {
+      await respond({ text, response_type: "ephemeral" });
+    },
+  });
+});
+
+const ticker = createTicker({
+  store,
+  post: async (channelId: string) => {
+    const snapshot = await readChannel(app.client, channelId, Date.now());
+    const text = formatReport(buildReport(snapshot));
+    await app.client.chat.postMessage({ channel: channelId, text });
+  },
+  now: () => Date.now(),
+  logError,
+});
+
+let interval: ReturnType<typeof setInterval> | undefined;
+let shuttingDown = false;
+
+async function shutdown(): Promise<void> {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  if (interval !== undefined) {
+    clearInterval(interval);
+    interval = undefined;
+  }
+  try {
+    await app.stop();
+  } catch (err) {
+    console.error(`windwatcher: shutdown: ${describeError(err)}`);
+  } finally {
+    process.exit(0);
+  }
+}
+
+process.on("SIGINT", () => {
+  void shutdown();
+});
+process.on("SIGTERM", () => {
+  void shutdown();
+});
+
+const TOKEN_ERROR_CODES = new Set([
+  "invalid_auth",
+  "not_authed",
+  "token_revoked",
+  "account_inactive",
+]);
+
+function isTokenError(code: string | undefined): boolean {
+  return code !== undefined && TOKEN_ERROR_CODES.has(code);
+}
+
+async function tickSafely(): Promise<void> {
+  try {
+    await ticker.tick();
+  } catch (err) {
+    console.error(`windwatcher: tick: ${describeError(err)}`);
+  }
+}
+
+try {
+  await app.init();
+  await app.start();
+} catch (err) {
+  console.error(`windwatcher: could not connect to Slack: ${describeError(err)}`);
+  if (isTokenError(getSlackErrorCode(err))) {
+    console.error("check SLACK_BOT_TOKEN and SLACK_APP_TOKEN in .env.");
+  }
+  process.exit(1);
+}
+
+console.log("windwatcher is running. press ctrl+c to stop.");
+
+await tickSafely();
+interval = setInterval(() => {
+  void tickSafely();
+}, 60_000);
