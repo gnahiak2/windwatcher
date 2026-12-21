@@ -151,3 +151,7 @@ bun run typecheck
 - it only works while the container or process is running.
 - it misses new replies in threads whose first message is more than 60 days old.
 - it reads only channels the bot has been invited to.
+
+## license
+
+[MIT](./LICENSE)
