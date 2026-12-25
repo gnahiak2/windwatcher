@@ -15,7 +15,7 @@
         "description": "check how dead this channel is, with weather drama",
         "usage_hint": "[share | on [HH:MM] | off | daily | help]",
         "should_escape": false,
-        "request_url": "https://YOUR_PUBLIC_HOST/slack/windwatcher/events"
+        "url": "https://YOUR_PUBLIC_HOST/slack/windwatcher/events"
       }
     ]
   },
