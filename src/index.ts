@@ -11,7 +11,10 @@ import { createHandler } from "./app.js";
 import { NotInChannelError, readChannel } from "./reader.js";
 import { PICKER_ON_ACTION, PICKER_TIME_ACTION, buildPicker, readPickedTime } from "./picker.js";
 
-const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const compiled = import.meta.url.startsWith("file:///$bunfs/") || import.meta.url.includes("/~BUN/");
+const projectRoot = compiled
+  ? process.cwd()
+  : path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 dotenv.config({ path: path.resolve(projectRoot, ".env") });
 
@@ -136,7 +139,7 @@ app.action(PICKER_ON_ACTION, async ({ ack, body, respond }) => {
   };
 
   if (selectedTime === null) {
-    await reply("pick a time first.");
+    await reply("mrrp, pick a time first :3");
     return;
   }
 
@@ -222,7 +225,7 @@ try {
   process.exit(1);
 }
 
-console.log("windwatcher is running. press ctrl+c to stop.");
+console.log("mrrp~ windwatcher is running! press ctrl+c to stop :3");
 
 await tickSafely();
 interval = setInterval(() => {

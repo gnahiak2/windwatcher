@@ -1,10 +1,10 @@
 # windwatcher
 
-windwatcher is a Slack bot that tells you how dead a channel is. you can ask for a check on demand, or get a daily report posted in the channel.
+windwatcher is a slack bot that tells you how dead a channel is. it's a tiny weather station for your workspace. ask it for a check whenever the silence gets suspicious, or let it post a daily report. it watches the wind so you don't have to.
 
-## what it does
+## commands
 
-- `/windwatcher` posts a private deadness report for the current channel.
+- `/windwatcher` shows a private deadness report for the current channel.
 - `/windwatcher share` posts the report in the channel.
 - `/windwatcher on` shows a private time picker with a "turn on" button for the daily report.
 - `/windwatcher on 09:00` sets the daily report time directly.
@@ -13,6 +13,24 @@ windwatcher is a Slack bot that tells you how dead a channel is. you can ask for
 - `/windwatcher help` shows usage.
 
 the report counts human messages from the last 30 days (or fewer for a young channel), compares them with the 30 days before when that full period exists, and gives a deadness score from 0 to 100.
+
+here's a sample report for `#general`:
+
+````text
+🌬️ #general: breezy
+deadness 31/100 · last 30 days
+a pleasant breeze. windows open.
+
+```
+last human message   2 days ago
+messages             42 (was 37 the month before)
+people talking       8 of 25 members
+messages with reply  31%
+longest silence      3 days
+```
+````
+
+the one-liner changes from day to day. even the forecast has moods.
 
 ## create the slack app
 
@@ -34,7 +52,7 @@ you need two tokens in your `.env` file:
 
 keep both tokens private. do not commit them.
 
-## run with Docker Compose
+## run with docker compose
 
 1. copy the example env file and fill in your tokens:
 
@@ -64,7 +82,7 @@ windwatcher connects with Socket Mode, so it does not need a public URL. it only
 
 if the tokens are wrong or missing, the container will restart repeatedly. check the reason in the logs with `docker compose logs -f`.
 
-run only one copy of windwatcher per Slack app. if two copies are running, each one can post the daily report.
+run only one copy of windwatcher per Slack app. if two copies are running, each one can post the daily report. one weather station is enough. two is a tornado.
 
 daily settings are stored in a Docker volume mounted at `/app/data`. `docker compose down` keeps that volume, but `docker compose down -v` deletes it and the daily settings with it.
 
@@ -92,6 +110,22 @@ you need [Bun](https://bun.sh/) installed.
 
 windwatcher connects with Socket Mode, so it does not need a public URL. it only works while the container or process is running. stop it with `ctrl+c`.
 
+### build a standalone binary
+
+you can also build a standalone binary:
+
+```sh
+bun run build
+```
+
+then run it from the repo folder:
+
+```sh
+./dist/windwatcher
+```
+
+windwatcher reads `.env` and `data/` from the folder it runs in, so run it from the repo folder. the Docker image uses the same kind of binary, compiled ahead of time by Bun during the build.
+
 ## invite the bot
 
 invite windwatcher to any channel you want it to read:
@@ -102,17 +136,9 @@ invite windwatcher to any channel you want it to read:
 
 if it is not in the channel, it will ask you to invite it.
 
-## commands
+## command details
 
-- `/windwatcher` — show a private report for this channel.
-- `/windwatcher share` — post the report in this channel.
-- `/windwatcher on` — show a private time picker with a "turn on" button for the daily report.
-- `/windwatcher on 09:00` — post a report here every day at 09:00 in your timezone.
-- `/windwatcher off` — stop the daily report for this channel.
-- `/windwatcher daily` — show the daily report setting for this channel.
-- `/windwatcher help` — show command help.
-
-daily times use 24-hour `HH:MM`. `/windwatcher on` shows a private time picker with a "turn on" button; times are in the Slack timezone of the person who sets it. the confirmation tells you which timezone was used. anyone in the channel can change the daily setting. `daily 09:00` and `daily off` still work.
+daily times use 24-hour `HH:MM`. `/windwatcher on` shows a private time picker with a "turn on" button. times are in the Slack timezone of the person who sets it. the confirmation tells you which timezone was used. anyone in the channel can change the daily setting. `daily 09:00` and `daily off` still work.
 
 ## how the score works
 
@@ -130,7 +156,7 @@ verdicts:
 - 50-79: barely a breeze
 - 80-100: dead calm
 
-a channel with no human messages in the window scores 100. only human messages count; bot posts and system notices are ignored.
+a channel with no human messages in the window scores 100. only human messages count. bot posts and system notices are ignored.
 
 ## daily reports
 

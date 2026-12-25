@@ -128,7 +128,9 @@ describe("createHandler", () => {
 
     await handler(input);
 
-    expect(replies).toEqual(["daily report is off. run /windwatcher on to turn it on."]);
+    expect(replies).toEqual([
+      "daily report is off. quiet skies for now. run /windwatcher on to turn it on.",
+    ]);
   });
 
   it("daily-show replies on when setting exists", async () => {
@@ -144,7 +146,9 @@ describe("createHandler", () => {
 
     await handler(input);
 
-    expect(replies).toEqual(["daily report is on: 09:00 (America/New_York)."]);
+    expect(replies).toEqual([
+      "daily report is on: 09:00 (America/New_York). i'm watching the clouds.",
+    ]);
   });
 
   it("daily-off removes setting and replies", async () => {
@@ -162,7 +166,7 @@ describe("createHandler", () => {
 
     expect(deps.store.remove).toHaveBeenCalledWith("C123");
     expect(deps.storeData.has("C123")).toBe(false);
-    expect(replies).toEqual(["daily report is off."]);
+    expect(replies).toEqual(["daily report is off. the wind is resting."]);
   });
 
   it("on with no setting offers 09:00 and does not change the store", async () => {
@@ -219,7 +223,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
-    expect(replies).toEqual(["that check failed. try again in a minute."]);
+    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
   });
 
   it("daily-set saves and replies starting tomorrow when time already passed today", async () => {
@@ -242,7 +246,7 @@ describe("createHandler", () => {
       lastPostedDate: "2026-03-15",
     });
     expect(replies).toEqual([
-      "daily report set for 09:00 (America/New_York), starting tomorrow.",
+      "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
     ]);
   });
 
@@ -263,7 +267,7 @@ describe("createHandler", () => {
       lastPostedDate: null,
     });
     expect(replies).toEqual([
-      "daily report set for 09:00 (America/New_York), starting today.",
+      "daily report set for 09:00 (America/New_York), starting today. i'll go warm up my weather vane.",
     ]);
   });
 
@@ -284,7 +288,7 @@ describe("createHandler", () => {
     const saved = deps.storeData.get("C123");
     expect(saved?.lastPostedDate).toBe("2026-03-15");
     expect(replies).toEqual([
-      "daily report set for 09:00 (America/New_York), starting tomorrow.",
+      "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
     ]);
   });
 
@@ -302,7 +306,7 @@ describe("createHandler", () => {
     expect(deps.store.set).not.toHaveBeenCalled();
     expect(deps.getTimeZone).not.toHaveBeenCalled();
     expect(deps.storeData.size).toBe(0);
-    expect(replies).toEqual(["that check failed. try again in a minute."]);
+    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
   });
 
   it("saves nothing when getTimeZone fails during daily-set", async () => {
@@ -319,7 +323,7 @@ describe("createHandler", () => {
     expect(deps.readChannel).toHaveBeenCalledWith("C123");
     expect(deps.store.set).not.toHaveBeenCalled();
     expect(deps.storeData.size).toBe(0);
-    expect(replies).toEqual(["that check failed. try again in a minute."]);
+    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
   });
 
   it("replies failure when save fails during daily-set (nothing saved)", async () => {
@@ -334,7 +338,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(set).toHaveBeenCalledTimes(1);
-    expect(replies).toEqual(["that check failed. try again in a minute."]);
+    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
     expect(deps.errors).toHaveLength(1);
     expect(deps.errors[0].channelId).toBe("C123");
   });
@@ -351,7 +355,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
-      "i can't see this channel yet. run /invite @windwatcher and try again.",
+      "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
     ]);
     expect(deps.errors).toHaveLength(0);
   });
@@ -368,7 +372,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
-      "i can't see this channel yet. run /invite @windwatcher and try again.",
+      "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
     ]);
     expect(deps.store.set).not.toHaveBeenCalled();
   });
@@ -386,7 +390,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
-    expect(replies).toEqual(["that check failed. try again in a minute."]);
+    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
   });
 
   it("share: failing postMessage logs and replies generic failure", async () => {
@@ -402,7 +406,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
-    expect(replies).toEqual(["that check failed. try again in a minute."]);
+    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
   });
 
   it("share: NotInChannel on postMessage replies invite message", async () => {
@@ -417,7 +421,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
-      "i can't see this channel yet. run /invite @windwatcher and try again.",
+      "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
     ]);
   });
 
@@ -475,7 +479,7 @@ describe("createHandler", () => {
     const { input, replies } = makeInput({ text: "" });
 
     await expect(handler(input)).resolves.toBeUndefined();
-    expect(replies).toEqual(["that check failed. try again in a minute."]);
+    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
     expect(deps.errors[0].channelId).toBe("C123");
   });
 });
