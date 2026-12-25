@@ -38,7 +38,7 @@ function quipFor(verdict: Verdict, nowMs: number): string {
  * First two lines plain, figures in a code block.
  * Emoji: 💨 gale, 🌬️ breezy, 🍃 barely a breeze, 🪦 dead calm
  */
-export function formatReport(r: Report): string {
+export function formatReport(r: Report, description?: string | null): string {
   const emoji = verdictEmoji(r.verdict);
   const roundedDays = Math.round(r.stats.windowDays);
   const windowLabel = roundedDays === 1 ? 'last 1 day' : `last ${roundedDays} days`;
@@ -49,7 +49,11 @@ export function formatReport(r: Report): string {
   const channelName = r.channelName.startsWith('#') ? r.channelName : `#${r.channelName}`;
   lines.push(`${emoji} ${channelName}: ${r.verdict}`);
   lines.push(`deadness ${r.score}/100 · ${windowLabel}`);
-  lines.push(quipFor(r.verdict, r.nowMs));
+  const quip =
+    description !== undefined && description !== null && description.length > 0
+      ? description
+      : quipFor(r.verdict, r.nowMs);
+  lines.push(quip);
   lines.push('');
   
   // Code block

@@ -1,9 +1,10 @@
 import { parseCommand } from "./command.js";
+import { describeSafely, type Describer } from "./describer.js";
 import { formatReport, HELP_TEXT } from "./format.js";
 import { buildReport } from "./measure.js";
 import { localDateTime, newSetting } from "./schedule.js";
 import type { DailyStore } from "./store.js";
-import type { ChannelSnapshot } from "./types.js";
+import type { ChannelSnapshot, Report } from "./types.js";
 
 export interface HandlerDeps {
   readChannel(channelId: string): Promise<ChannelSnapshot>;
@@ -13,6 +14,7 @@ export interface HandlerDeps {
   store: Pick<DailyStore, "get" | "set" | "remove">;
   now(): number;
   logError(channelId: string, error: unknown): void;
+  describeReport?: Describer;
 }
 
 export interface CommandInput {
@@ -23,6 +25,15 @@ export interface CommandInput {
   reply(text: string): Promise<void>;
   /** Sends a private time picker. */
   replyPicker(initialTime: string): Promise<void>;
+}
+
+export async function renderReport(
+  report: Report,
+  describeReport: Describer | undefined,
+  logError: (error: unknown) => void,
+): Promise<string> {
+  const description = await describeSafely(describeReport, report, logError);
+  return formatReport(report, description);
 }
 
 const NOT_IN_CHANNEL_REPLY =
@@ -72,7 +83,10 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
           const snapshot = await deps.readChannel(input.channelId);
           const timeZone = await resolveTimeZone();
           const report = buildReport(snapshot, timeZone);
-          await safeReply(formatReport(report));
+          const text = await renderReport(report, deps.describeReport, (err) =>
+            deps.logError(input.channelId, err),
+          );
+          await safeReply(text);
           return;
         }
 
@@ -81,8 +95,11 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
           const snapshot = await deps.readChannel(input.channelId);
           const timeZone = await resolveTimeZone();
           const report = buildReport(snapshot, timeZone);
+          const text = await renderReport(report, deps.describeReport, (err) =>
+            deps.logError(input.channelId, err),
+          );
           try {
-            await deps.postMessage(input.channelId, formatReport(report));
+            await deps.postMessage(input.channelId, text);
           } catch (err) {
             await replyError(err);
           }
