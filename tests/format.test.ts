@@ -433,6 +433,25 @@ describe("formatReport", () => {
       "busiest time         14:00-17:00 (Asia/Shanghai)",
     );
   });
+
+  it("uses a given description in place of the quip and keeps everything else", () => {
+    const base = formatReport(report());
+    const withDescription = formatReport(report(), "a deranged gemini forecast.");
+
+    expect(withDescription).toBe(
+      base.replace(
+        "almost still. one leaf moved, maybe.",
+        "a deranged gemini forecast.",
+      ),
+    );
+    expect(withDescription.split("\n")[2]).toBe("a deranged gemini forecast.");
+  });
+
+  it("keeps the built-in quip when the description is null or empty", () => {
+    expect(formatReport(report(), null)).toBe(formatReport(report()));
+    expect(formatReport(report(), "")).toBe(formatReport(report()));
+    expect(formatReport(report(), undefined)).toBe(formatReport(report()));
+  });
 });
 
 describe("HELP_TEXT", () => {

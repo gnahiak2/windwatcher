@@ -6,8 +6,13 @@ import type { BlockAction } from "@slack/bolt";
 import { WebClient } from "@slack/web-api";
 import { DailyStore, createTicker } from "./schedule.js";
 import { buildReport } from "./measure.js";
-import { formatReport } from "./format.js";
-import { createHandler } from "./app.js";
+import {
+  DEFAULT_GEMINI_MODEL,
+  createDescriber,
+  isValidModelName,
+  type Describer,
+} from "./describer.js";
+import { createHandler, renderReport } from "./app.js";
 import { createHealthRoutes } from "./health.js";
 import { NotInChannelError, createChannelReader } from "./reader.js";
 import { OwnPosts } from "./own-posts.js";
@@ -48,6 +53,26 @@ const port = /^\d+$/.test(portText) ? Number(portText) : NaN;
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   console.error(`windwatcher: invalid PORT "${portText}": must be an integer between 1 and 65535`);
   process.exit(1);
+}
+
+const geminiModel = (process.env.GEMINI_MODEL ?? "").trim() || DEFAULT_GEMINI_MODEL;
+if (!isValidModelName(geminiModel)) {
+  console.error(
+    `windwatcher: invalid GEMINI_MODEL "${geminiModel}": use only letters, digits, dots and dashes`,
+  );
+  process.exit(1);
+}
+
+const geminiApiKey = (process.env.GEMINI_API_KEY ?? "").trim();
+let describeReport: Describer = async () => null;
+if (geminiApiKey.length > 0) {
+  describeReport = createDescriber({
+    apiKey: geminiApiKey,
+    model: geminiModel,
+    logError: (reason) => {
+      console.error(`windwatcher: describer: ${reason}`);
+    },
+  });
 }
 
 const dataPath = path.resolve(projectRoot, "data", "daily.json");
@@ -156,6 +181,7 @@ const handler = createHandler({
   store,
   now: () => Date.now(),
   logError,
+  describeReport,
 });
 
 app.command("/windwatcher", async ({ command, ack, respond }) => {
@@ -225,7 +251,10 @@ const ticker = createTicker({
   post: async (channelId: string) => {
     const snapshot = await readChannelCached(channelId, Date.now());
     const timeZone = store.get(channelId)?.timeZone ?? "UTC";
-    const text = formatReport(buildReport(snapshot, timeZone));
+    const report = buildReport(snapshot, timeZone);
+    const text = await renderReport(report, describeReport, (err) =>
+      logError(channelId, err),
+    );
     const result = await app.client.chat.postMessage({ channel: channelId, text });
     await recordOwnPost(channelId, result.ts);
   },

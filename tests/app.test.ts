@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "bun:test";
-import { createHandler, type HandlerDeps } from "../src/app.js";
-import type { ChannelSnapshot, DailySetting } from "../src/types.js";
+import { createHandler, renderReport, type HandlerDeps } from "../src/app.js";
+import { formatReport } from "../src/format.js";
+import { buildReport } from "../src/measure.js";
+import type { ChannelSnapshot, DailySetting, Report } from "../src/types.js";
 
 const READING_PROGRESS_REPLY =
   "sniffing the wind... busy channels can take a few minutes.";
@@ -747,5 +749,117 @@ describe("createHandler", () => {
       expect(replies).not.toContain(DAILY_SET_PROGRESS_REPLY);
       expect(deps.readChannel).not.toHaveBeenCalled();
     }
+  });
+
+  it("check uses the describer description in place of the quip", async () => {
+    const describeReport = vi.fn(async (_report: Report) => "a custom gemini wind report.");
+    const deps = makeDeps({ describeReport });
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "" });
+
+    await handler(input);
+
+    expect(describeReport).toHaveBeenCalledTimes(1);
+    expect(describeReport.mock.calls[0][0]).toMatchObject({
+      channelName: "random",
+    });
+    expect(replies).toHaveLength(2);
+    expect(replies[1].split("\n")[2]).toBe("a custom gemini wind report.");
+    expect(replies[1]).toContain("#random");
+    expect(replies[1]).toContain("deadness");
+    expect(replies[1]).toContain("last message         2 days ago");
+  });
+
+  it("share uses the describer description in place of the quip", async () => {
+    const deps = makeDeps({
+      describeReport: vi.fn(async () => "a custom share forecast."),
+    });
+    const handler = createHandler(deps);
+    const { input } = makeInput({ text: "share" });
+
+    await handler(input);
+
+    expect(deps.postMessage).toHaveBeenCalledTimes(1);
+    expect(deps.posts[0].text.split("\n")[2]).toBe("a custom share forecast.");
+  });
+
+  it("check falls back to the built-in quip when describer returns null", async () => {
+    const expected = formatReport(buildReport(snapshot(), "America/New_York"));
+    const deps = makeDeps({ describeReport: vi.fn(async () => null) });
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "" });
+
+    await handler(input);
+
+    expect(replies).toEqual([READING_PROGRESS_REPLY, expected]);
+    expect(deps.errors).toEqual([]);
+  });
+
+  it("check still replies with the fallback quip when the describer throws", async () => {
+    const boom = new Error("gemini boom");
+    const expected = formatReport(buildReport(snapshot(), "America/New_York"));
+    const deps = makeDeps({
+      describeReport: vi.fn(async () => {
+        throw boom;
+      }),
+    });
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "" });
+
+    await handler(input);
+
+    expect(replies).toEqual([READING_PROGRESS_REPLY, expected]);
+    expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
+  });
+
+  it("share still posts with the fallback quip when the describer throws", async () => {
+    const boom = new Error("gemini boom");
+    const expected = formatReport(buildReport(snapshot(), "America/New_York"));
+    const deps = makeDeps({
+      describeReport: vi.fn(async () => {
+        throw boom;
+      }),
+    });
+    const handler = createHandler(deps);
+    const { input } = makeInput({ text: "share" });
+
+    await handler(input);
+
+    expect(deps.postMessage).toHaveBeenCalledTimes(1);
+    expect(deps.posts[0].text).toBe(expected);
+    expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
+    expect(deps.posts[0].text.split("\n")[2]).not.toBe("gemini boom");
+  });
+});
+
+describe("renderReport", () => {
+  const report = () => buildReport(snapshot(), "America/New_York");
+
+  it("renders with the description when present and with the built-in quip otherwise", async () => {
+    expect(await renderReport(report(), async () => "a windy forecast.", () => {})).toBe(
+      formatReport(report(), "a windy forecast."),
+    );
+    expect(await renderReport(report(), async () => null, () => {})).toBe(
+      formatReport(report()),
+    );
+    expect(await renderReport(report(), undefined, () => {})).toBe(
+      formatReport(report()),
+    );
+  });
+
+  it("falls back and logs when the describer throws", async () => {
+    const boom = new Error("boom");
+    const logged: unknown[] = [];
+
+    const text = await renderReport(
+      report(),
+      async () => {
+        throw boom;
+      },
+      (error) => logged.push(error),
+    );
+
+    expect(text).toBe(formatReport(report()));
+    expect(logged).toEqual([boom]);
   });
 });

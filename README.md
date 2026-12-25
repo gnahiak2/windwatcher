@@ -35,9 +35,34 @@ the report uses the timezone of the person who ran `/windwatcher` or `/windwatch
 
 the one-liner changes from day to day. even the forecast has moods.
 
+## unhinged weather report (optional)
+
+windwatcher can ask gemini for a fresh one-line description of how dead a channel is. it takes the place of the usual quip line. it is off by default.
+
+to turn it on, get an api key from [google ai studio](https://aistudio.google.com/) and put it in `.env` as `GEMINI_API_KEY`. set `GEMINI_MODEL` if you want another model. the default is `gemini-3.5-flash-lite`. restart windwatcher. if the key is missing or blank, windwatcher starts normally and uses the built-in quips. if the model name has anything other than letters, digits, dots and dashes, windwatcher exits with an error.
+
+windwatcher sends only these numbers to google's gemini api:
+
+- the deadness score
+- the verdict
+- the window length in days
+- the message count for the window
+- the previous window's message count, or `unknown`
+- time since the last message, rounded to a short phrase like `2 days`
+- the longest silence, rounded to a short phrase like `9 days`
+- the busiest hours, like `14:00-17:00`
+
+it never sends the channel name or id, user ids, the timezone, exact timestamps, or any message text or who sent it.
+
+if the description fails, times out, or comes back unusable, windwatcher falls back to the built-in quip for that verdict. a report still goes out for check, share and daily reports. the built-in quips are the fallback.
+
+on the free gemini tier, google may use and review what is sent. keep that in mind before turning it on for a private workspace.
+
 ## what it reads
 
 windwatcher uses only message timestamps: `ts` and `latest_reply` from the channel history, and `ts` from each thread reply.
+
+when the gemini one-liner is on, windwatcher also sends the aggregate numbers listed in [unhinged weather report](#unhinged-weather-report-optional) to google's gemini api. it never sends the channel name, channel id, user ids, timezone, exact timestamps or message text.
 
 it never reads, keeps, or logs message text or who sent a message. slack's api still sends text and sender along with each timestamp, because slack has no timestamps-only option. the bot discards them unused.
 
@@ -63,7 +88,7 @@ you need two values in your `.env` file:
 - **Bot token** (`SLACK_BOT_TOKEN`, starts with `xoxb-`): in your app settings, go to **OAuth & Permissions**, install the app to your workspace, then copy the **Bot User OAuth Token**.
 - **Signing secret** (`SLACK_SIGNING_SECRET`): in your app settings, go to **Basic Information** → **App Credentials** → **Signing Secret**.
 
-keep both private. do not commit them. `PORT` is optional and defaults to `3000`.
+keep both private. do not commit them. `PORT` is optional and defaults to `3000`. `GEMINI_API_KEY` and `GEMINI_MODEL` are optional and turn on the gemini one-liner. see [unhinged weather report](#unhinged-weather-report-optional).
 
 ## run with docker compose
 
