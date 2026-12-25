@@ -1,7 +1,7 @@
 {
   "display_information": {
     "name": "windwatcher",
-    "description": "Reports how dead a Slack channel is.",
+    "description": "checks the wind in your slack channel and reports how dead it is.",
     "background_color": "#2c2d30"
   },
   "features": {
@@ -12,7 +12,7 @@
     "slash_commands": [
       {
         "command": "/windwatcher",
-        "description": "Check how dead this channel is",
+        "description": "check how dead this channel is, with weather drama",
         "usage_hint": "[share | on [HH:MM] | off | daily | help]",
         "should_escape": false
       }

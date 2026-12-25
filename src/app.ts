@@ -26,8 +26,8 @@ export interface CommandInput {
 }
 
 const NOT_IN_CHANNEL_REPLY =
-  "i can't see this channel yet. run /invite @windwatcher and try again.";
-const GENERIC_ERROR_REPLY = "that check failed. try again in a minute.";
+  "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.";
+const GENERIC_ERROR_REPLY = "the wind knocked my notes away. try again in a minute.";
 
 export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promise<void> {
   return async function handle(input: CommandInput): Promise<void> {
@@ -81,17 +81,19 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
           const setting = deps.store.get(input.channelId);
           if (setting) {
             await safeReply(
-              `daily report is on: ${setting.time} (${setting.timeZone}).`,
+              `daily report is on: ${setting.time} (${setting.timeZone}). i'm watching the clouds.`,
             );
           } else {
-            await safeReply("daily report is off. run /windwatcher on to turn it on.");
+            await safeReply(
+              "daily report is off. quiet skies for now. run /windwatcher on to turn it on.",
+            );
           }
           return;
         }
 
         case "daily-off": {
           await deps.store.remove(input.channelId);
-          await safeReply("daily report is off.");
+          await safeReply("daily report is off. the wind is resting.");
           return;
         }
 
@@ -122,7 +124,7 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
           const today = localDateTime(nowMs, timeZone).date;
           const starts = setting.lastPostedDate === today ? "tomorrow" : "today";
           await safeReply(
-            `daily report set for ${setting.time} (${setting.timeZone}), starting ${starts}.`,
+            `daily report set for ${setting.time} (${setting.timeZone}), starting ${starts}. i'll go warm up my weather vane.`,
           );
           return;
         }

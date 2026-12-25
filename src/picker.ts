@@ -6,13 +6,13 @@ export const PICKER_ON_ACTION = "daily_on";
 
 export function buildPicker(initialTime: string): { text: string; blocks: KnownBlock[] } {
   return {
-    text: "pick a time, or run /windwatcher on 09:00",
+    text: "pick a time below, or run /windwatcher on 09:00",
     blocks: [
       {
         type: "section",
         text: {
           type: "plain_text",
-          text: "when should the daily report post? times are in your slack timezone.",
+          text: "when should the daily report blow in? times are in your slack timezone.",
         },
       },
       {

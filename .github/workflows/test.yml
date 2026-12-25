@@ -36,6 +36,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: bun test
 
+      - name: Build binary
+        run: bun run build
+
   docker:
     name: Docker
     runs-on: ubuntu-latest

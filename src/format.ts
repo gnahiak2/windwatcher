@@ -1,4 +1,37 @@
-import type { Report } from './types.js';
+import { DAY_MS, type Report, type Verdict } from './types.js';
+
+const QUIPS: Record<Verdict, readonly [string, string, string, string]> = {
+  gale: [
+    "hold onto your hats, it's loud in here.",
+    "a full gale. the forecast is all wind.",
+    "batten down the hatches, this channel is blowing.",
+    "gusty and nonstop. bring a windbreaker.",
+  ],
+  breezy: [
+    "a nice steady wind. someone's home.",
+    "a gentle breeze. not a hurricane, not a whisper.",
+    "breezy today. the air is moving.",
+    "a pleasant breeze. windows open.",
+  ],
+  'barely a breeze': [
+    "i felt something. might've been the fridge.",
+    "a tiny draft. barely worth a jacket.",
+    "the wind is shy today.",
+    "almost still. one leaf moved, maybe.",
+  ],
+  'dead calm': [
+    "a tumbleweed rolled by. it didn't stay.",
+    "dead calm. the air is holding its breath.",
+    "not a whisper of wind out there.",
+    "the wind is on vacation.",
+  ],
+};
+
+function quipFor(verdict: Verdict, nowMs: number): string {
+  const day = Math.floor(nowMs / DAY_MS);
+  const quips = QUIPS[verdict] ?? QUIPS['barely a breeze'];
+  return quips[day % 4];
+}
 
 /**
  * Formats a Report into the spec's text layout.
@@ -16,6 +49,7 @@ export function formatReport(r: Report): string {
   const channelName = r.channelName.startsWith('#') ? r.channelName : `#${r.channelName}`;
   lines.push(`${emoji} ${channelName}: ${r.verdict}`);
   lines.push(`deadness ${r.score}/100 · ${windowLabel}`);
+  lines.push(quipFor(r.verdict, r.nowMs));
   lines.push('');
   
   // Code block
@@ -126,12 +160,12 @@ export function formatDuration(ms: number): string {
 
 export const HELP_TEXT = [
   '```',
-  '/windwatcher              report on this channel',
-  '/windwatcher share        post the report in the channel',
-  '/windwatcher daily        show the daily setting',
-  '/windwatcher on           pick a time for the daily report',
-  '/windwatcher on 09:00     set it directly',
-  '/windwatcher off          stop daily reports',
-  '/windwatcher help         show this help',
+  '/windwatcher              sniff the wind in this channel',
+  '/windwatcher share        tell the whole channel how dead it is',
+  '/windwatcher daily        see if the daily report is on',
+  '/windwatcher on           pick a time for a daily report',
+  '/windwatcher on 09:00     skip the picker, just set it',
+  '/windwatcher off          let the wind rest (no more daily reports)',
+  '/windwatcher help         you are here',
   '```',
 ].join('\n');

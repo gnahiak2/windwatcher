@@ -25,6 +25,7 @@ describe('formatReport', () => {
     const expected = [
       '🍃 #random: barely a breeze',
       'deadness 78/100 · last 30 days',
+      'almost still. one leaf moved, maybe.',
       '',
       '```',
       'last human message   6 days ago',
@@ -332,6 +333,113 @@ describe('HELP_TEXT', () => {
   it('exists and is non-empty', () => {
     expect(HELP_TEXT).toBeDefined();
     expect(HELP_TEXT.length).toBeGreaterThan(0);
+  });
+
+  it('lists the commands with the exact copy and alignment', () => {
+    expect(HELP_TEXT).toBe(
+      [
+        '```',
+        '/windwatcher              sniff the wind in this channel',
+        '/windwatcher share        tell the whole channel how dead it is',
+        '/windwatcher daily        see if the daily report is on',
+        '/windwatcher on           pick a time for a daily report',
+        '/windwatcher on 09:00     skip the picker, just set it',
+        '/windwatcher off          let the wind rest (no more daily reports)',
+        '/windwatcher help         you are here',
+        '```',
+      ].join('\n'),
+    );
+  });
+});
+
+describe('verdict quips', () => {
+  const DAY_MS = 86_400_000;
+  const QUIPS: Record<Report['verdict'], string[]> = {
+    gale: [
+      "hold onto your hats, it's loud in here.",
+      "a full gale. the forecast is all wind.",
+      "batten down the hatches, this channel is blowing.",
+      "gusty and nonstop. bring a windbreaker.",
+    ],
+    breezy: [
+      "a nice steady wind. someone's home.",
+      "a gentle breeze. not a hurricane, not a whisper.",
+      "breezy today. the air is moving.",
+      "a pleasant breeze. windows open.",
+    ],
+    'barely a breeze': [
+      "i felt something. might've been the fridge.",
+      "a tiny draft. barely worth a jacket.",
+      "the wind is shy today.",
+      "almost still. one leaf moved, maybe.",
+    ],
+    'dead calm': [
+      "a tumbleweed rolled by. it didn't stay.",
+      "dead calm. the air is holding its breath.",
+      "not a whisper of wind out there.",
+      "the wind is on vacation.",
+    ],
+  };
+  const VERDICTS = Object.keys(QUIPS) as Report['verdict'][];
+
+  function reportFor(verdict: Report['verdict'], nowMs: number): Report {
+    return {
+      channelName: 'random',
+      nowMs,
+      stats: {
+        windowDays: 30,
+        lastMessageMs: nowMs - 6 * DAY_MS,
+        messages: 14,
+        previousMessages: 61,
+        talkers: 3,
+        members: 48,
+        replyRate: 0.21,
+        longestSilenceMs: 9 * DAY_MS,
+      },
+      score: 50,
+      verdict,
+    };
+  }
+
+  function quipOf(report: Report): string {
+    return formatReport(report).split('\n')[2];
+  }
+
+  it('each verdict gives a quip from its own list', () => {
+    const nowMs = 1_700_000_000_000;
+    for (const verdict of VERDICTS) {
+      const quip = quipOf(reportFor(verdict, nowMs));
+      expect(QUIPS[verdict]).toContain(quip);
+    }
+  });
+
+  it('the quip is stable within the same UTC day', () => {
+    const dayStart = 19675 * DAY_MS;
+    const morning = dayStart + 60_000;
+    const night = dayStart + DAY_MS - 60_000;
+    for (const verdict of VERDICTS) {
+      expect(quipOf(reportFor(verdict, morning))).toBe(
+        quipOf(reportFor(verdict, night)),
+      );
+    }
+  });
+
+  it('the quip changes the next UTC day', () => {
+    const dayStart = 19675 * DAY_MS;
+    for (const verdict of VERDICTS) {
+      const today = quipOf(reportFor(verdict, dayStart));
+      const tomorrow = quipOf(reportFor(verdict, dayStart + DAY_MS));
+      expect(tomorrow).not.toBe(today);
+    }
+  });
+
+  it('picks the quip from the UTC day number modulo 4', () => {
+    for (const verdict of VERDICTS) {
+      for (let day = 0; day < 8; day++) {
+        const nowMs = day * DAY_MS + 12 * 60 * 60 * 1000;
+        expect(quipOf(reportFor(verdict, nowMs))).toBe(QUIPS[verdict][day % 4]);
+      }
+    }
   });
 });
 
