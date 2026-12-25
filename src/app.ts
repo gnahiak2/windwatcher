@@ -54,6 +54,15 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
       await safeReply(GENERIC_ERROR_REPLY);
     };
 
+    const resolveTimeZone = async (): Promise<string> => {
+      try {
+        return await deps.getTimeZone(input.userId);
+      } catch (err) {
+        deps.logError(input.channelId, err);
+        return "UTC";
+      }
+    };
+
     try {
       const command = parseCommand(input.text);
 
@@ -61,7 +70,8 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
         case "check": {
           await safeReply(READING_CHANNEL_PROGRESS_REPLY);
           const snapshot = await deps.readChannel(input.channelId);
-          const report = buildReport(snapshot);
+          const timeZone = await resolveTimeZone();
+          const report = buildReport(snapshot, timeZone);
           await safeReply(formatReport(report));
           return;
         }
@@ -69,7 +79,8 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
         case "share": {
           await safeReply(READING_CHANNEL_PROGRESS_REPLY);
           const snapshot = await deps.readChannel(input.channelId);
-          const report = buildReport(snapshot);
+          const timeZone = await resolveTimeZone();
+          const report = buildReport(snapshot, timeZone);
           try {
             await deps.postMessage(input.channelId, formatReport(report));
           } catch (err) {

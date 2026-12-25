@@ -12,25 +12,38 @@ windwatcher is a slack bot that tells you how dead a channel is. it's a tiny wea
 - `/windwatcher daily` shows the current daily setting.
 - `/windwatcher help` shows usage.
 
-the report counts human messages from the last 30 days (or fewer for a young channel), compares them with the 30 days before when that full period exists, and gives a deadness score from 0 to 100.
+the report counts all messages and thread replies from the last 30 days (or fewer for a young channel), compares them with the 30 days before when that full period exists, and gives a deadness score from 0 to 100. this includes messages from other bots and channel join notices, because telling them apart would need sender information. the bot's own reports are skipped by their timestamps.
 
 here's a sample report for `#general`:
 
 ````text
 🌬️ #general: breezy
-deadness 31/100 · last 30 days
-a pleasant breeze. windows open.
+deadness 38/100 · last 30 days
+a nice steady wind. someone's home.
 
 ```
-last human message   2 days ago
+last message         2 days ago (dec 23, 14:32)
+busiest time         14:00-17:00 (Asia/Shanghai)
 messages             42 (was 37 the month before)
-people talking       8 of 25 members
-messages with reply  31%
 longest silence      3 days
 ```
 ````
 
+the last message shows how long ago it was and the local date and time. the busiest time is the 3 consecutive local hours with the most messages in the current window. thread replies count, and the 3 hours can wrap past midnight, so 22:00-01:00 is possible. channels with fewer than 5 messages in the window show `not enough messages yet`.
+
+the report uses the timezone of the person who ran `/windwatcher` or `/windwatcher share`. if the bot cannot look up that timezone, it uses UTC. daily reports use the timezone saved with the channel's daily setting.
+
 the one-liner changes from day to day. even the forecast has moods.
+
+## what it reads
+
+windwatcher uses only message timestamps: `ts` and `latest_reply` from the channel history, and `ts` from each thread reply.
+
+it never reads, keeps, or logs message text or who sent a message. slack's api still sends text and sender along with each timestamp, because slack has no timestamps-only option. the bot discards them unused.
+
+when someone runs `/windwatcher`, `/windwatcher share`, or sets a daily time, it looks up that person's timezone. that's why the manifest asks for `users:read`.
+
+whoever runs windwatcher must check their workspace's rules on reading messages before adding it to a channel.
 
 ## create the slack app
 
@@ -86,7 +99,7 @@ if the token or signing secret is wrong or missing, the container will restart r
 
 run only one copy of windwatcher per Slack app. if two copies are running, each one can post the daily report. one weather station is enough. two is a tornado.
 
-daily settings are stored in a Docker volume mounted at `/app/data`. `docker compose down` keeps that volume, but `docker compose down -v` deletes it and the daily settings with it.
+daily settings and own-post timestamps are stored in a Docker volume mounted at `/app/data`. `docker compose down` keeps that volume, but `docker compose down -v` deletes it and the stored data with it.
 
 ## run without Docker
 
@@ -146,10 +159,8 @@ daily times use 24-hour `HH:MM`. `/windwatcher on` shows a private time picker w
 
 the deadness score is from 0 to 100 (higher means quieter). it is made up of:
 
-- time since the last human message (35%)
-- human messages per day (30%)
-- share of members talking (20%)
-- messages with a human reply (15%)
+- time since the last message (55%)
+- messages per day (45%)
 
 verdicts:
 
@@ -158,7 +169,7 @@ verdicts:
 - 50-79: barely a breeze
 - 80-100: dead calm
 
-a channel with no human messages in the window scores 100. only human messages count. bot posts and system notices are ignored.
+a channel with no messages in the window scores 100. all messages and thread replies count, including other bots and join notices. the bot's own reports are skipped by their timestamps.
 
 ## daily reports
 
@@ -169,7 +180,7 @@ a channel with no human messages in the window scores 100. only human messages c
 
 ## what is stored
 
-daily settings are stored locally in `data/daily.json` (channel ID, time, timezone, and last posted date). windwatcher does not store message text or tokens; already-read threads are remembered only in memory while it runs. `.env` and `data/` are gitignored.
+daily settings are stored locally in `data/daily.json` (channel ID, time, timezone, and last posted date). windwatcher also keeps `data/own-posts.json` with the channel ID and timestamps of its own reports from the last 60 days, so it can skip them. thread timestamps are kept only in memory while it runs. windwatcher does not store message text or tokens. `.env` and `data/` are gitignored.
 
 ## running the tests
 
@@ -183,7 +194,8 @@ bun run typecheck
 - it only works while the container or process is running.
 - it misses new replies in threads whose first message is more than 60 days old.
 - it reads only channels the bot has been invited to.
-- the first report after a restart can take a few minutes in busy channels; later reports are faster because already-read threads are remembered in memory.
+- the first report after a restart can still take a few minutes in busy channels, because each thread is read once. later reports are faster because already-read threads are remembered in memory.
+- older replies deleted later may still be counted until the thread changes or the bot restarts.
 
 ## license
 

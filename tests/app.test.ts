@@ -2,24 +2,33 @@ import { describe, expect, it, vi } from "bun:test";
 import { createHandler, type HandlerDeps } from "../src/app.js";
 import type { ChannelSnapshot, DailySetting } from "../src/types.js";
 
-const READING_PROGRESS_REPLY = "sniffing the wind... busy channels can take a few minutes.";
+const READING_PROGRESS_REPLY =
+  "sniffing the wind... busy channels can take a few minutes.";
 const DAILY_SET_PROGRESS_REPLY =
   "checking i can feel the wind here... busy channels can take a few minutes.";
 
 function snapshot(): ChannelSnapshot {
+  const nowMs = 10_000 * 86_400_000;
+  const ts = nowMs - 2 * 86_400_000;
   return {
     channelName: "random",
     createdMs: 0,
-    nowMs: 10_000 * 86_400_000,
-    humanMemberIds: ["u1", "u2"],
-    messages: [
-      {
-        tsMs: 10_000 * 86_400_000 - 2 * 86_400_000,
-        userId: "u1",
-        isReply: false,
-        hasOtherHumanReply: false,
-      },
-    ],
+    nowMs,
+    messageTimesMs: [ts],
+    lastActivityMs: ts,
+  };
+}
+
+function busySnapshot(): ChannelSnapshot {
+  const nowMs = Date.UTC(2026, 2, 15, 14, 0, 0);
+  const base = Date.UTC(2026, 2, 15, 6, 30, 0);
+  const messageTimesMs = Array.from({ length: 5 }, (_, i) => base + i * 60_000);
+  return {
+    channelName: "random",
+    createdMs: 0,
+    nowMs,
+    messageTimesMs,
+    lastActivityMs: messageTimesMs[messageTimesMs.length - 1],
   };
 }
 
@@ -111,6 +120,84 @@ describe("createHandler", () => {
     expect(deps.posts[0].channelId).toBe("C123");
     expect(deps.posts[0].text).toContain("#random");
     expect(replies).toEqual([READING_PROGRESS_REPLY]);
+  });
+
+  it("check uses the caller's timezone", async () => {
+    const deps = makeDeps({
+      readChannel: vi.fn(async () => busySnapshot()),
+      getTimeZone: vi.fn(async () => "Asia/Shanghai"),
+    });
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "" });
+
+    await handler(input);
+
+    expect(deps.getTimeZone).toHaveBeenCalledWith("U1");
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toBe(READING_PROGRESS_REPLY);
+    expect(replies[1]).toContain("busiest time         12:00-15:00 (Asia/Shanghai)");
+    expect(replies[1]).toContain("7 hours ago (mar 15, 14:34)");
+  });
+
+  it("share uses the caller's timezone", async () => {
+    const deps = makeDeps({
+      readChannel: vi.fn(async () => busySnapshot()),
+      getTimeZone: vi.fn(async () => "Asia/Shanghai"),
+    });
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "share" });
+
+    await handler(input);
+
+    expect(deps.getTimeZone).toHaveBeenCalledWith("U1");
+    expect(deps.postMessage).toHaveBeenCalledTimes(1);
+    expect(deps.posts[0].text).toContain("busiest time         12:00-15:00 (Asia/Shanghai)");
+    expect(deps.posts[0].text).toContain("7 hours ago (mar 15, 14:34)");
+    expect(replies).toEqual([READING_PROGRESS_REPLY]);
+  });
+
+  it("check falls back to UTC and still replies when the timezone lookup fails", async () => {
+    const tzError = new Error("tz boom");
+    const deps = makeDeps({
+      readChannel: vi.fn(async () => busySnapshot()),
+      getTimeZone: vi.fn(async () => {
+        throw tzError;
+      }),
+    });
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "" });
+
+    await handler(input);
+
+    expect(deps.getTimeZone).toHaveBeenCalledWith("U1");
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toBe(READING_PROGRESS_REPLY);
+    expect(replies[1]).toContain("#random");
+    expect(replies[1]).toContain("busiest time         04:00-07:00 (UTC)");
+    expect(replies[1]).toContain("7 hours ago (mar 15, 06:34)");
+    expect(deps.errors).toEqual([{ channelId: "C123", error: tzError }]);
+  });
+
+  it("share falls back to UTC and still posts when the timezone lookup fails", async () => {
+    const tzError = new Error("tz boom");
+    const deps = makeDeps({
+      readChannel: vi.fn(async () => busySnapshot()),
+      getTimeZone: vi.fn(async () => {
+        throw tzError;
+      }),
+    });
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "share" });
+
+    await handler(input);
+
+    expect(deps.getTimeZone).toHaveBeenCalledWith("U1");
+    expect(deps.postMessage).toHaveBeenCalledTimes(1);
+    expect(deps.posts[0].text).toContain("#random");
+    expect(deps.posts[0].text).toContain("busiest time         04:00-07:00 (UTC)");
+    expect(deps.posts[0].text).toContain("7 hours ago (mar 15, 06:34)");
+    expect(replies).toEqual([READING_PROGRESS_REPLY]);
+    expect(deps.errors).toEqual([{ channelId: "C123", error: tzError }]);
   });
 
   it("help replies with HELP_TEXT", async () => {

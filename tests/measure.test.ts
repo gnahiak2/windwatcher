@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { buildReport, computeStats, scoreStats, verdictFor } from "../src/measure.js";
-import { DAY_MS, type ChannelSnapshot } from "../src/types.js";
+import { DAY_MS, type ChannelSnapshot, type ChannelStats } from "../src/types.js";
 
 const NOW = 10_000 * DAY_MS;
 
@@ -9,64 +9,56 @@ function snap(overrides: Partial<ChannelSnapshot> = {}): ChannelSnapshot {
     channelName: "random",
     createdMs: 0,
     nowMs: NOW,
-    humanMemberIds: ["u1", "u2", "u3"],
-    messages: [],
+    messageTimesMs: [],
+    lastActivityMs: null,
     ...overrides,
   };
 }
 
-function msg(
-  tsDaysAgo: number,
-  userId = "u1",
-  opts: { isReply?: boolean; hasOtherHumanReply?: boolean } = {},
-) {
+function daysAgo(days: number, nowMs: number = NOW): number {
+  return nowMs - days * DAY_MS;
+}
+
+function utc(year: number, month: number, day: number, hour: number, minute = 0): number {
+  return Date.UTC(year, month - 1, day, hour, minute, 0, 0);
+}
+
+function snapAt(nowMs: number, messageTimesMs: number[]): ChannelSnapshot {
+  const inRange = messageTimesMs.filter((tsMs) => tsMs >= 0 && tsMs <= nowMs);
+  const lastActivityMs = inRange.length === 0 ? null : Math.max(...inRange);
   return {
-    tsMs: NOW - tsDaysAgo * DAY_MS,
-    userId,
-    isReply: opts.isReply ?? false,
-    hasOtherHumanReply: opts.hasOtherHumanReply ?? false,
+    channelName: "random",
+    createdMs: 0,
+    nowMs,
+    messageTimesMs,
+    lastActivityMs,
   };
 }
 
 describe("computeStats", () => {
-  it("computes the spec example inputs", () => {
+  it("computes window, previous count and silence from timestamps", () => {
     const windowStart = NOW - 30 * DAY_MS;
-    const members = Array.from({ length: 48 }, (_, i) => `u${i + 1}`);
     const windowMessages = [
-      { tsMs: windowStart + 9 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 10 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 11 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: true },
-      { tsMs: windowStart + 12 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: true },
-      { tsMs: windowStart + 13 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 14 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 15 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 16 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 17 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 18 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 19 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 20 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 22 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: true },
-      { tsMs: windowStart + 24 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-    ];
-    const previousMessages = Array.from({ length: 61 }, (_, i) => ({
-      tsMs: windowStart - 30 * DAY_MS + i * 0.4 * DAY_MS,
-      userId: "u4",
-      isReply: false,
-      hasOtherHumanReply: false,
-    }));
+      9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24,
+    ].map((day) => windowStart + day * DAY_MS);
+    const previousMessages = Array.from(
+      { length: 61 },
+      (_, i) => windowStart - 30 * DAY_MS + i * 0.4 * DAY_MS,
+    );
 
     const stats = computeStats(
-      snap({ humanMemberIds: members, messages: [...previousMessages, ...windowMessages] }),
+      snap({
+        messageTimesMs: [...previousMessages, ...windowMessages],
+        lastActivityMs: windowStart + 24 * DAY_MS,
+      }),
     );
 
     expect(stats.windowDays).toBe(30);
     expect(stats.lastMessageMs).toBe(windowStart + 24 * DAY_MS);
     expect(stats.messages).toBe(14);
     expect(stats.previousMessages).toBe(61);
-    expect(stats.talkers).toBe(3);
-    expect(stats.members).toBe(48);
-    expect(stats.replyRate).toBeCloseTo(3 / 14);
     expect(stats.longestSilenceMs).toBe(9 * DAY_MS);
+    expect(stats.busiestStartHour).toBe(0);
   });
 
   it("uses a 12-day-old channel window and omits previous comparison", () => {
@@ -74,32 +66,46 @@ describe("computeStats", () => {
     const stats = computeStats(
       snap({
         createdMs,
-        messages: [msg(2, "u1"), msg(10, "u2")],
+        messageTimesMs: [daysAgo(2), daysAgo(10)],
+        lastActivityMs: daysAgo(2),
       }),
     );
 
     expect(stats.windowDays).toBe(12);
     expect(stats.messages).toBe(2);
     expect(stats.previousMessages).toBeNull();
-    expect(stats.lastMessageMs).toBe(NOW - 2 * DAY_MS);
+    expect(stats.lastMessageMs).toBe(daysAgo(2));
   });
 
   it("treats a 59-day-old channel as having no previous comparison", () => {
-    const stats = computeStats(snap({ createdMs: NOW - 59 * DAY_MS, messages: [msg(1, "u1")] }));
+    const stats = computeStats(
+      snap({
+        createdMs: NOW - 59 * DAY_MS,
+        messageTimesMs: [daysAgo(1)],
+        lastActivityMs: daysAgo(1),
+      }),
+    );
     expect(stats.previousMessages).toBeNull();
   });
 
   it("treats a 60-day-old channel as having a previous comparison", () => {
     const createdMs = NOW - 60 * DAY_MS;
-    const previous = { tsMs: createdMs + DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: false };
-    const stats = computeStats(snap({ createdMs, messages: [msg(1, "u1"), previous] }));
+    const previous = createdMs + DAY_MS;
+    const stats = computeStats(
+      snap({
+        createdMs,
+        messageTimesMs: [daysAgo(1), previous],
+        lastActivityMs: daysAgo(1),
+      }),
+    );
     expect(stats.previousMessages).toBe(1);
   });
 
   it("counts silence at start, middle and end of the window", () => {
     const stats = computeStats(
       snap({
-        messages: [msg(20, "u1"), msg(18, "u2"), msg(1, "u3")],
+        messageTimesMs: [daysAgo(20), daysAgo(18), daysAgo(1)],
+        lastActivityMs: daysAgo(1),
       }),
     );
 
@@ -111,163 +117,198 @@ describe("computeStats", () => {
   });
 
   it("counts silence as the whole window when there are no window messages", () => {
-    const stats = computeStats(snap({ messages: [msg(45, "u1")] }));
+    const stats = computeStats(
+      snap({
+        messageTimesMs: [daysAgo(45)],
+        lastActivityMs: daysAgo(45),
+      }),
+    );
     expect(stats.messages).toBe(0);
-    expect(stats.lastMessageMs).toBe(NOW - 45 * DAY_MS);
+    expect(stats.lastMessageMs).toBe(daysAgo(45));
     expect(stats.longestSilenceMs).toBe(30 * DAY_MS);
   });
 
-  it("ignores authors who left the channel for talkers", () => {
+  it("does not count time after a later thread reply as silent at the end of the window", () => {
     const stats = computeStats(
       snap({
-        humanMemberIds: ["u1"],
-        messages: [msg(1, "u1"), msg(2, "left-user"), msg(3, "u1")],
+        messageTimesMs: [daysAgo(25), daysAgo(2)],
+        lastActivityMs: daysAgo(2),
       }),
     );
-    expect(stats.talkers).toBe(1);
-    expect(stats.messages).toBe(3);
+
+    // start: 5 days, message to reply: 23 days, reply to now: 2 days
+    expect(stats.messages).toBe(2);
+    expect(stats.longestSilenceMs).toBe(23 * DAY_MS);
+    expect(stats.lastMessageMs).toBe(daysAgo(2));
+  });
+
+  it("counts thread reply timestamps as events in the window", () => {
+    const stats = computeStats(
+      snap({
+        messageTimesMs: [daysAgo(5)],
+        lastActivityMs: daysAgo(5),
+      }),
+    );
+    expect(stats.messages).toBe(1);
+    expect(stats.lastMessageMs).toBe(daysAgo(5));
+    expect(stats.longestSilenceMs).toBe(25 * DAY_MS);
+  });
+
+  it("counts reply timestamps in messages, previous messages, last message, silence, and busiest time", () => {
+    const nowMs = utc(2026, 4, 20, 20, 0);
+    const replyTimes = [
+      utc(2026, 4, 20, 10, 10),
+      utc(2026, 4, 20, 10, 20),
+      utc(2026, 4, 20, 10, 30),
+      utc(2026, 4, 20, 11, 10),
+      utc(2026, 4, 20, 11, 20),
+      utc(2026, 4, 20, 12, 10),
+    ];
+    const olderChannelMessage = nowMs - 26 * DAY_MS;
+    const previousChannel = nowMs - 50 * DAY_MS;
+    const previousReply = nowMs - 45 * DAY_MS;
+    const lastActivityMs = replyTimes[replyTimes.length - 1];
+
+    const stats = computeStats(
+      snapAt(nowMs, [
+        previousChannel,
+        previousReply,
+        olderChannelMessage,
+        ...replyTimes,
+      ]),
+      "UTC",
+    );
+
+    expect(stats.messages).toBe(7);
+    expect(stats.previousMessages).toBe(2);
+    expect(stats.lastMessageMs).toBe(lastActivityMs);
+    expect(stats.longestSilenceMs).toBe(replyTimes[0] - olderChannelMessage);
+    expect(stats.busiestStartHour).toBe(10);
   });
 
   it("includes messages exactly on the window boundary and excludes just before it", () => {
     const windowStart = NOW - 30 * DAY_MS;
     const stats = computeStats(
       snap({
-        createdMs: 0,
-        messages: [
-          { tsMs: windowStart, userId: "u1", isReply: false, hasOtherHumanReply: false },
-          { tsMs: windowStart - 1, userId: "u2", isReply: false, hasOtherHumanReply: false },
-        ],
+        messageTimesMs: [windowStart, windowStart - 1],
+        lastActivityMs: windowStart,
       }),
     );
     expect(stats.messages).toBe(1);
     expect(stats.previousMessages).toBe(1);
   });
 
-  it("counts replies in messages but not in replyRate denominator", () => {
+  it("counts all channel messages in the window", () => {
     const stats = computeStats(
       snap({
-        messages: [
-          msg(1, "u1", { isReply: false, hasOtherHumanReply: true }),
-          msg(2, "u2", { isReply: true, hasOtherHumanReply: false }),
-          msg(3, "u3", { isReply: false, hasOtherHumanReply: false }),
-        ],
+        messageTimesMs: [daysAgo(1), daysAgo(2), daysAgo(3)],
+        lastActivityMs: daysAgo(1),
       }),
     );
     expect(stats.messages).toBe(3);
-    expect(stats.replyRate).toBeCloseTo(1 / 2);
-  });
-
-  it("returns null replyRate when the window has no top-level messages", () => {
-    const stats = computeStats(snap({ messages: [msg(1, "u1", { isReply: true })] }));
-    expect(stats.messages).toBe(1);
-    expect(stats.replyRate).toBeNull();
+    expect(stats.longestSilenceMs).toBe(27 * DAY_MS);
   });
 
   it("clamps windowDays to a minimum of 1 for a brand new channel", () => {
-    const stats = computeStats(snap({ createdMs: NOW, nowMs: NOW, messages: [] }));
+    const stats = computeStats(snap({ createdMs: NOW, nowMs: NOW }));
     expect(stats.windowDays).toBe(1);
     expect(stats.longestSilenceMs).toBe(0);
   });
 });
 
 describe("scoreStats", () => {
-  const base = {
+  const base: ChannelStats = {
     windowDays: 30,
     lastMessageMs: NOW - DAY_MS,
     messages: 300,
     previousMessages: 0,
-    talkers: 48,
-    members: 48,
-    replyRate: 1,
     longestSilenceMs: 0,
+    busiestStartHour: null,
   };
 
-  it("scores the spec example as 78", () => {
+  it("scores a quiet example using 55/45 curves", () => {
     const score = scoreStats(
       {
         windowDays: 30,
         lastMessageMs: NOW - 6 * DAY_MS,
         messages: 14,
         previousMessages: 61,
-        talkers: 3,
-        members: 48,
-        replyRate: 3 / 14,
         longestSilenceMs: 9 * DAY_MS,
+        busiestStartHour: null,
       },
       NOW,
     );
-    expect(score).toBe(78);
+    expect(score).toBe(84);
   });
 
-  it("scores no window messages as 100", () => {
-    const score = scoreStats(
-      {
-        windowDays: 30,
-        lastMessageMs: NOW - 40 * DAY_MS,
-        messages: 0,
-        previousMessages: 0,
-        talkers: 0,
-        members: 48,
-        replyRate: null,
-        longestSilenceMs: 30 * DAY_MS,
-      },
-      NOW,
-    );
-    expect(score).toBe(100);
+  it("scores no window messages and no in-window last activity as 100", () => {
+    expect(
+      scoreStats(
+        {
+          windowDays: 30,
+          lastMessageMs: NOW - 40 * DAY_MS,
+          messages: 0,
+          previousMessages: 0,
+          longestSilenceMs: 30 * DAY_MS,
+          busiestStartHour: null,
+        },
+        NOW,
+      ),
+    ).toBe(100);
+    expect(
+      scoreStats(
+        {
+          windowDays: 30,
+          lastMessageMs: null,
+          messages: 0,
+          previousMessages: 0,
+          longestSilenceMs: 30 * DAY_MS,
+          busiestStartHour: null,
+        },
+        NOW,
+      ),
+    ).toBe(100);
   });
 
   it("scores a busy channel as 0", () => {
-    const score = scoreStats(base, NOW);
-    expect(score).toBe(0);
+    expect(scoreStats(base, NOW)).toBe(0);
   });
 
-  it("handles each score part at and beyond both ends", () => {
-    // time since last: <=1 day => 0 contribution, >=7 days => full
+  it("uses the time-since-last curve for 55% of the score", () => {
     expect(scoreStats({ ...base, lastMessageMs: NOW - 1 * DAY_MS }, NOW)).toBe(0);
     expect(scoreStats({ ...base, lastMessageMs: NOW - 0.5 * DAY_MS }, NOW)).toBe(0);
+    expect(scoreStats({ ...base, lastMessageMs: NOW - 4 * DAY_MS }, NOW)).toBe(28);
+    expect(scoreStats({ ...base, lastMessageMs: NOW - 7 * DAY_MS }, NOW)).toBe(55);
+    expect(scoreStats({ ...base, lastMessageMs: NOW - 30 * DAY_MS }, NOW)).toBe(55);
+  });
+
+  it("uses the messages-per-day curve for 45% of the score", () => {
+    expect(scoreStats({ ...base, messages: 300 }, NOW)).toBe(0); // 10/day
+    expect(scoreStats({ ...base, messages: 600 }, NOW)).toBe(0); // 20/day
+    expect(scoreStats({ ...base, messages: 30 }, NOW)).toBe(32); // 1/day
+    expect(scoreStats({ ...base, messages: 0 }, NOW)).toBe(100);
+  });
+
+  it("uses the normal formula when a thread reply is in the window", () => {
     expect(
       scoreStats(
-        { ...base, lastMessageMs: NOW - 7 * DAY_MS, messages: 300, talkers: 48, replyRate: 1 },
+        { ...base, messages: 1, lastMessageMs: NOW - 1 * DAY_MS },
         NOW,
       ),
-    ).toBe(35);
+    ).toBe(44);
     expect(
       scoreStats(
-        { ...base, lastMessageMs: NOW - 30 * DAY_MS, messages: 300, talkers: 48, replyRate: 1 },
+        { ...base, messages: 1, lastMessageMs: NOW - 4 * DAY_MS },
         NOW,
       ),
-    ).toBe(35);
-
-    // messages per day: 10+ per day => 0, 0 => full
-    const tenPerDay = { ...base, messages: 300 }; // 10/day over 30 days
-    expect(scoreStats(tenPerDay, NOW)).toBe(0);
-    const twentyPerDay = { ...base, messages: 600 };
-    expect(scoreStats(twentyPerDay, NOW)).toBe(0);
-    const zeroMsgs = { ...base, messages: 0, lastMessageMs: NOW - 1 * DAY_MS, replyRate: 1 };
-    // no window messages case is special overall (100) per spec, but scoreStats should still be sane;
-    // spec says "No human messages in the window scores 100" - buildReport/scoreStats must honor it.
-    expect(scoreStats({ ...base, messages: 0, replyRate: null, talkers: 0 }, NOW)).toBe(100);
-
-    // share of members talking: >=25% => 0, 0% => full
-    expect(scoreStats({ ...base, talkers: 12, members: 48 }, NOW)).toBe(0); // 25%
-    expect(scoreStats({ ...base, talkers: 24, members: 48 }, NOW)).toBe(0); // 50%
-    expect(scoreStats({ ...base, talkers: 0, members: 48 }, NOW)).toBe(20);
-    expect(scoreStats({ ...base, talkers: 0, members: 0 }, NOW)).toBe(20); // 0 members counts as dead
-
-    // reply rate: >=50% => 0, 0% => full, null => full
-    expect(scoreStats({ ...base, replyRate: 0.5 }, NOW)).toBe(0);
-    expect(scoreStats({ ...base, replyRate: 0.9 }, NOW)).toBe(0);
-    expect(scoreStats({ ...base, replyRate: 0 }, NOW)).toBe(15);
-    expect(scoreStats({ ...base, replyRate: null }, NOW)).toBe(15);
+    ).toBe(72);
   });
 
   it("uses windowDays for message rate scaling", () => {
-    // 10 messages per day over a 12 day window should be lively (0 for that part)
     const score = scoreStats(
-      { ...base, windowDays: 12, messages: 120, talkers: 12, members: 48 },
+      { ...base, windowDays: 12, messages: 120 },
       NOW,
     );
-    // time 0 + msgs 0 + talkers 0 (100% >=25%) + reply 0 = 0
     expect(score).toBe(0);
   });
 });
@@ -286,39 +327,189 @@ describe("verdictFor", () => {
 });
 
 describe("buildReport", () => {
-  it("builds the spec example report", () => {
+  it("builds a report from message timestamps", () => {
     const windowStart = NOW - 30 * DAY_MS;
-    const members = Array.from({ length: 48 }, (_, i) => `u${i + 1}`);
     const windowMessages = [
-      { tsMs: windowStart + 9 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 10 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 11 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: true },
-      { tsMs: windowStart + 12 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: true },
-      { tsMs: windowStart + 13 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 14 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 15 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 16 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 17 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 18 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 19 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 20 * DAY_MS, userId: "u3", isReply: false, hasOtherHumanReply: false },
-      { tsMs: windowStart + 22 * DAY_MS, userId: "u1", isReply: false, hasOtherHumanReply: true },
-      { tsMs: windowStart + 24 * DAY_MS, userId: "u2", isReply: false, hasOtherHumanReply: false },
-    ];
-    const previousMessages = Array.from({ length: 61 }, (_, i) => ({
-      tsMs: windowStart - 30 * DAY_MS + i * 0.4 * DAY_MS,
-      userId: "u4",
-      isReply: false,
-      hasOtherHumanReply: false,
-    }));
+      9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 22, 24,
+    ].map((day) => windowStart + day * DAY_MS);
+    const previousMessages = Array.from(
+      { length: 61 },
+      (_, i) => windowStart - 30 * DAY_MS + i * 0.4 * DAY_MS,
+    );
 
     const report = buildReport(
-      snap({ humanMemberIds: members, messages: [...previousMessages, ...windowMessages] }),
+      snap({
+        messageTimesMs: [...previousMessages, ...windowMessages],
+        lastActivityMs: windowStart + 24 * DAY_MS,
+      }),
+      "UTC",
     );
 
     expect(report.channelName).toBe("random");
     expect(report.nowMs).toBe(NOW);
-    expect(report.score).toBe(78);
+    expect(report.score).toBe(84);
+    expect(report.verdict).toBe("dead calm");
+    expect(report.timeZone).toBe("UTC");
+    expect(report.stats.busiestStartHour).toBe(0);
+  });
+
+  it("builds a report from a thread reply timestamp", () => {
+    const report = buildReport(
+      snap({
+        messageTimesMs: [NOW - 2 * DAY_MS],
+        lastActivityMs: NOW - 2 * DAY_MS,
+      }),
+      "UTC",
+    );
+    expect(report.stats.messages).toBe(1);
+    expect(report.stats.lastMessageMs).toBe(NOW - 2 * DAY_MS);
+    expect(report.score).toBe(54);
     expect(report.verdict).toBe("barely a breeze");
+  });
+});
+
+describe("busiestStartHour", () => {
+  it("finds the busiest 3 consecutive local hours", () => {
+    const nowMs = utc(2026, 4, 20, 13, 0);
+    const messages = [
+      utc(2026, 4, 20, 6, 10),
+      utc(2026, 4, 20, 6, 20),
+      utc(2026, 4, 20, 7, 10),
+      utc(2026, 4, 20, 7, 20),
+      utc(2026, 4, 20, 8, 10),
+      utc(2026, 4, 19, 12, 0),
+      utc(2026, 4, 19, 12, 30),
+      utc(2026, 4, 18, 3, 0),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "Asia/Shanghai");
+    expect(stats.busiestStartHour).toBe(14);
+  });
+
+  it("wraps the 3 hours past midnight", () => {
+    const nowMs = utc(2026, 4, 20, 15, 0);
+    const messages = [
+      utc(2026, 4, 19, 23, 10),
+      utc(2026, 4, 19, 23, 20),
+      utc(2026, 4, 19, 23, 30),
+      utc(2026, 4, 20, 0, 10),
+      utc(2026, 4, 20, 0, 20),
+      utc(2026, 4, 20, 0, 30),
+      utc(2026, 4, 20, 1, 10),
+      utc(2026, 4, 20, 1, 20),
+      utc(2026, 4, 20, 1, 30),
+      utc(2026, 4, 19, 12, 0),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "UTC");
+    expect(stats.busiestStartHour).toBe(23);
+  });
+
+  it("breaks ties with the lowest start hour", () => {
+    const nowMs = utc(2026, 4, 20, 23, 0);
+    const messages = [
+      utc(2026, 4, 20, 10, 10),
+      utc(2026, 4, 20, 10, 20),
+      utc(2026, 4, 20, 11, 10),
+      utc(2026, 4, 20, 11, 20),
+      utc(2026, 4, 20, 12, 10),
+      utc(2026, 4, 20, 12, 20),
+      utc(2026, 4, 20, 20, 10),
+      utc(2026, 4, 20, 20, 20),
+      utc(2026, 4, 20, 21, 10),
+      utc(2026, 4, 20, 21, 20),
+      utc(2026, 4, 20, 22, 10),
+      utc(2026, 4, 20, 22, 20),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "UTC");
+    expect(stats.busiestStartHour).toBe(10);
+  });
+
+  it("returns null with fewer than 5 messages in the window", () => {
+    const nowMs = utc(2026, 4, 20, 15, 0);
+    const messages = [
+      utc(2026, 4, 20, 10, 10),
+      utc(2026, 4, 20, 10, 20),
+      utc(2026, 4, 20, 10, 30),
+      utc(2026, 4, 20, 10, 40),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "UTC");
+    expect(stats.busiestStartHour).toBeNull();
+  });
+
+  it("uses exactly 5 messages in the window", () => {
+    const nowMs = utc(2026, 4, 20, 15, 0);
+    const messages = [
+      utc(2026, 4, 20, 10, 10),
+      utc(2026, 4, 20, 10, 20),
+      utc(2026, 4, 20, 10, 30),
+      utc(2026, 4, 20, 10, 40),
+      utc(2026, 4, 20, 10, 50),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "UTC");
+    expect(stats.busiestStartHour).not.toBeNull();
+  });
+
+  it("ignores messages outside the current window", () => {
+    const nowMs = utc(2026, 4, 20, 15, 0);
+    const old = Array.from({ length: 10 }, (_, i) => utc(2026, 3, 1, 20, i));
+    const future = utc(2026, 4, 20, 21, 30);
+    const current = [
+      utc(2026, 4, 20, 10, 10),
+      utc(2026, 4, 20, 10, 20),
+      utc(2026, 4, 20, 10, 30),
+      utc(2026, 4, 20, 10, 40),
+      utc(2026, 4, 20, 10, 50),
+    ];
+    const stats = computeStats(snapAt(nowMs, [...old, future, ...current]), "UTC");
+    expect(stats.messages).toBe(5);
+    expect(stats.busiestStartHour).toBe(8);
+  });
+
+  it("handles a half-hour timezone", () => {
+    const nowMs = utc(2026, 4, 20, 15, 0);
+    const messages = [
+      utc(2026, 4, 20, 11, 45),
+      utc(2026, 4, 20, 11, 50),
+      utc(2026, 4, 20, 12, 35),
+      utc(2026, 4, 20, 12, 40),
+      utc(2026, 4, 20, 12, 50),
+      utc(2026, 4, 20, 13, 35),
+      utc(2026, 4, 20, 13, 40),
+      utc(2026, 4, 20, 7, 35),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "Asia/Kolkata");
+    expect(stats.busiestStartHour).toBe(17);
+  });
+
+  it("handles the spring forward daylight saving change", () => {
+    const nowMs = utc(2026, 3, 8, 15, 0);
+    const messages = [
+      utc(2026, 3, 8, 5, 10),
+      utc(2026, 3, 8, 6, 10),
+      utc(2026, 3, 8, 7, 10),
+      utc(2026, 3, 8, 7, 20),
+      utc(2026, 3, 8, 7, 30),
+      utc(2026, 3, 8, 7, 40),
+      utc(2026, 3, 8, 9, 10),
+      utc(2026, 3, 8, 9, 20),
+      utc(2026, 3, 8, 9, 30),
+      utc(2026, 3, 8, 9, 40),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "America/New_York");
+    expect(stats.busiestStartHour).toBe(3);
+  });
+
+  it("handles the fall back daylight saving change", () => {
+    const nowMs = utc(2026, 11, 2, 5, 0);
+    const messages = [
+      utc(2026, 11, 1, 5, 10),
+      utc(2026, 11, 1, 5, 20),
+      utc(2026, 11, 1, 5, 30),
+      utc(2026, 11, 1, 6, 10),
+      utc(2026, 11, 1, 6, 20),
+      utc(2026, 11, 1, 6, 30),
+      utc(2026, 11, 2, 4, 0),
+    ];
+    const stats = computeStats(snapAt(nowMs, messages), "America/New_York");
+    expect(stats.busiestStartHour).toBe(23);
   });
 });
