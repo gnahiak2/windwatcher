@@ -80,6 +80,8 @@ keep both private. do not commit them. `PORT` is optional and defaults to `3000`
 
 windwatcher listens on port `3000` (or `PORT` from `.env`) and serves `/slack/windwatcher/events`, so it needs a public HTTPS URL that forwards to that port. Slack sends slash commands, events, and picker button clicks there, so put a reverse proxy or tunnel (like nginx or cloudflared) in front of it and set the request URL in your Slack app to `https://<your-host>/slack/windwatcher/events`. compose publishes `3000:3000`; if you change `PORT`, update the port mapping to match. it only works while the container or process is running.
 
+while it's listening, `GET /slack/windwatcher/healthz` asks Slack (`auth.test`) if the token still works. it returns 200 with the body `ok` if Slack answers and accepts the token, or 503 if not, so you can poke it to see if the station is really awake. the answer is remembered for 30 seconds, so don't poke it any faster than that.
+
 if the token or signing secret is wrong or missing, the container will restart repeatedly. check the reason in the logs with `docker compose logs -f`.
 
 run only one copy of windwatcher per Slack app. if two copies are running, each one can post the daily report. one weather station is enough. two is a tornado.
