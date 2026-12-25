@@ -252,8 +252,8 @@ describe("cleanDescription", () => {
   });
 
   it("keeps :3 and ,,,", () => {
-    expect(cleanDescription("mrrp,,, the wind is napping :3")).toBe(
-      "mrrp,,, the wind is napping :3",
+    expect(cleanDescription("um,,, the wind is napping :3")).toBe(
+      "um,,, the wind is napping :3",
     );
   });
 
@@ -457,12 +457,12 @@ describe("model settings", () => {
 describe("DESCRIBER_SYSTEM_PROMPT", () => {
   it("states the output rules and safety limits", () => {
     expect(DESCRIBER_SYSTEM_PROMPT).toContain(
-      "You are a tiny, shy, over-dramatic weather kitty reporting live from a windowsill.",
+      "You are a soft, silly, slightly dramatic friend who watches the weather in slack channels and texts casually.",
     );
     expect(DESCRIBER_SYSTEM_PROMPT).toContain(
-      "wind, weather and cat imagery",
+      "light wind or weather imagery",
     );
-    expect(DESCRIBER_SYSTEM_PROMPT).toContain('"nya", "mrrp", ",,," or ":3"');
+    expect(DESCRIBER_SYSTEM_PROMPT).toContain('",,," or ":3"');
     expect(DESCRIBER_SYSTEM_PROMPT).toContain("One sentence only");
     expect(DESCRIBER_SYSTEM_PROMPT).toContain("All lowercase");
     expect(DESCRIBER_SYSTEM_PROMPT).toContain("Under 160 characters");

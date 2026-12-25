@@ -236,7 +236,7 @@ app.action(PICKER_ON_ACTION, async ({ ack, body, respond }) => {
   };
 
   if (selectedTime === null) {
-    await reply("mrrp, pick a time first :3");
+    await reply("pick a time first :3");
     return;
   }
 
@@ -328,7 +328,7 @@ try {
 }
 
 console.log(
-  `mrrp~ windwatcher is listening on port ${port} at /slack/windwatcher/events! press ctrl+c to stop :3`,
+  `windwatcher is up on port ${port} at /slack/windwatcher/events :3 press ctrl+c to stop`,
 );
 
 await tickSafely();

@@ -2,28 +2,28 @@ import { DAY_MS, type Report, type Verdict } from './types.js';
 
 const QUIPS: Record<Verdict, readonly [string, string, string, string]> = {
   gale: [
-    "nyaaa it's so loud in here, my ears are flapping!!",
-    "hold onto your whiskers, it's a full gale :3",
-    "so many messages,,, i'm being blown off the windowsill",
-    "zoomies weather!! everybody's awake ^w^",
+    "omg it's so loud in here, i love it",
+    "everybody's talking at once,,, hold onto your hats :3",
+    "so many messages!! i can barely keep up",
+    "this channel had like three coffees today",
   ],
   breezy: [
-    "mrrp, a nice breeze. perfect for a windowsill nap :3",
-    "my whiskers are wiggling. someone's home!",
-    "soft wind, soft paws, good channel ^w^",
-    "a cozy little breeze. i approve, nya",
+    "ooh nice, it's comfy in here :3",
+    "a cozy lil breeze. good vibes only",
+    "someone's home!! hi!!",
+    "not too loud, not too quiet. just right",
   ],
   'barely a breeze': [
-    "mrrp? i felt something. might've been my own tail,,,",
-    "one leaf moved. i chased it. now it's quiet again",
-    "it's so sleepy in here,,, _yawns_",
-    "a teeny tiny draft. i'm keeping my blanket",
+    "it's kinda sleepy in here,,,",
+    "i heard something! oh wait, that was the fridge",
+    "one (1) leaf moved. very exciting",
+    "psst,,, somebody say hi?",
   ],
   'dead calm': [
-    "mrrp,,, i poked the channel and it didn't move.",
-    "hello? nya? ,,,only my echo came back",
-    "so quiet i can hear my own whiskers",
-    "a tumbleweed rolled by. i sat on it. it's mine now",
+    "um,,, hello? anybody? :c",
+    "it's so quiet i can hear myself blink",
+    "a tumbleweed rolled by. we're friends now",
+    "this channel fell asleep and forgot its alarm",
   ],
 };
 
@@ -66,10 +66,10 @@ export function formatReport(r: Report, description?: string | null): string {
     r.stats.previousMessages,
     r.timeZone,
   );
-  lines.push(`last peep            ${lastMessageLine}`);
+  lines.push(`last message         ${lastMessageLine}`);
   
   const busiestLine = formatBusiestTime(r.stats.busiestStartHour, r.timeZone);
-  lines.push(`zoomies o'clock      ${busiestLine}`);
+  lines.push(`busiest time         ${busiestLine}`);
   
   // Messages
   const messagesLine = formatMessages(r.stats.messages, r.stats.previousMessages);
@@ -77,7 +77,7 @@ export function formatReport(r: Report, description?: string | null): string {
   
   // Longest silence
   const silenceLine = formatSilence(r.stats.longestSilenceMs);
-  lines.push(`longest nap          ${silenceLine}`);
+  lines.push(`longest silence      ${silenceLine}`);
   
   lines.push('```');
   
@@ -102,15 +102,15 @@ function verdictEmoji(verdict: string): string {
 function verdictFace(verdict: string): string {
   switch (verdict) {
     case 'gale':
-      return '(=^o^=)';
+      return '\\(^o^)/';
     case 'breezy':
-      return '(=^･ω･^=)';
+      return '(^-^)';
     case 'barely a breeze':
-      return '(=-ω-=)';
+      return '(-_-) zzz';
     case 'dead calm':
-      return '(=x ω x=)';
+      return '(x_x)';
     default:
-      return '(=-ω-=)';
+      return '(-_-) zzz';
   }
 }
 
@@ -217,12 +217,12 @@ export function formatDuration(ms: number): string {
 
 export const HELP_TEXT = [
   '```',
-  '/windwatcher              sniff the wind in this channel',
-  '/windwatcher share        tell everybody how dead it is, nya',
-  '/windwatcher daily        see if my daily report is on',
-  '/windwatcher on           pick a time for a daily report',
+  '/windwatcher              see how dead this channel is',
+  '/windwatcher share        show everybody the report',
+  '/windwatcher daily        check if daily reports are on',
+  '/windwatcher on           pick a time for daily reports',
   '/windwatcher on 09:00     skip the picker, just set it',
-  '/windwatcher off          let me nap (no more daily reports)',
+  '/windwatcher off          no more daily reports, i\'ll nap',
   '/windwatcher help         you are here :3',
   '```',
 ].join('\n');

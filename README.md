@@ -1,12 +1,12 @@
 # windwatcher
 
-windwatcher is a slack bot that tells you how dead a channel is. it's a tiny, shy, dramatic weather kitty reporting live from a windowsill. ask it for a check whenever the silence gets suspicious, or let it post a daily report. it watches the wind so you don't have to.
+windwatcher is a slack bot that tells you how dead a channel is. it's a soft, silly friend who watches the weather in your channels and texts you about it. ask it for a check whenever the silence gets suspicious, or let it post a daily report. it watches the wind so you don't have to.
 
 ## commands
 
 - `/windwatcher` shows a private deadness report for the current channel.
 - `/windwatcher share` posts the report in the channel.
-- `/windwatcher on` shows a private time picker with a "wake me up :3" button for the daily report.
+- `/windwatcher on` shows a private time picker with a "turn it on :3" button for the daily report.
 - `/windwatcher on 09:00` sets the daily report time directly.
 - `/windwatcher off` turns the daily report off.
 - `/windwatcher daily` shows the current daily setting.
@@ -17,19 +17,19 @@ the report counts messages from the last 30 days (or fewer for a young channel),
 here's a sample report for `#general`:
 
 ````text
-🌬️ #general: breezy (=^･ω･^=)
+🌬️ #general: breezy (^-^)
 deadness 38/100 · last 30 days
-mrrp, a nice breeze. perfect for a windowsill nap :3
+ooh nice, it's comfy in here :3
 
 ```
-last peep            2 days ago (dec 23, 14:32)
-zoomies o'clock      14:00-17:00 (Asia/Shanghai)
+last message         2 days ago (dec 23, 14:32)
+busiest time         14:00-17:00 (Asia/Shanghai)
 messages             42 (was 37 the month before)
-longest nap          3 days
+longest silence      3 days
 ```
 ````
 
-the last peep shows how long ago it was and the local date and time. the zoomies o'clock is the 3 consecutive local hours with the most messages in the current window. the zoomies o'clock and longest nap only see when threads start and their latest reply. the 3 hours can wrap past midnight, so 22:00-01:00 is possible. channels with fewer than 5 messages in the window show `not enough messages yet`, counting only those timestamps.
+the last message row shows how long ago it was and the local date and time. the busiest time is the 3 consecutive local hours with the most messages in the current window. the busiest time and longest silence only see when threads start and their latest reply. the 3 hours can wrap past midnight, so 22:00-01:00 is possible. channels with fewer than 5 messages in the window show `not enough messages yet`, counting only those timestamps.
 
 the report uses the timezone of the person who ran `/windwatcher` or `/windwatcher share`. if the bot cannot look up that timezone, it uses UTC. daily reports use the timezone saved with the channel's daily setting.
 
@@ -62,7 +62,7 @@ on the free gemini tier, google may use and review what is sent. keep that in mi
 
 windwatcher reads only `ts`, `latest_reply` and `reply_count` from each message in channel history. it does not ask slack for thread replies.
 
-thread replies are counted on the day the thread started, except the latest reply, which is counted on the day it was sent. the zoomies o'clock and longest nap only see when threads start and their latest reply.
+thread replies are counted on the day the thread started, except the latest reply, which is counted on the day it was sent. the busiest time and longest silence only see when threads start and their latest reply.
 
 when the gemini one-liner is on, windwatcher also sends the aggregate numbers listed in [unhinged weather report](#unhinged-weather-report-optional) to google's gemini api. it never sends the channel name, channel id, user ids, timezone, exact timestamps or message text.
 
@@ -180,7 +180,7 @@ if it is not in the channel, it will ask you to invite it.
 
 ## command details
 
-daily times use 24-hour `HH:MM`. `/windwatcher on` shows a private time picker with a "wake me up :3" button. times are in the Slack timezone of the person who sets it. the confirmation tells you which timezone was used. anyone in the channel can change the daily setting. `daily 09:00` and `daily off` still work.
+daily times use 24-hour `HH:MM`. `/windwatcher on` shows a private time picker with a "turn it on :3" button. times are in the Slack timezone of the person who sets it. the confirmation tells you which timezone was used. anyone in the channel can change the daily setting. `daily 09:00` and `daily off` still work.
 
 ## how the score works
 
