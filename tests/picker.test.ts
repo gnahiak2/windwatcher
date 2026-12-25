@@ -11,14 +11,14 @@ describe("buildPicker", () => {
   it("returns fallback text and the expected blocks", () => {
     const picker = buildPicker("09:00");
 
-    expect(picker.text).toBe("pick a time below, or run /windwatcher on 09:00");
+    expect(picker.text).toBe("pick a time below, nya. or run /windwatcher on 09:00");
     expect(picker.blocks).toHaveLength(2);
 
     const [section, actions] = picker.blocks as any[];
     expect(section.type).toBe("section");
     expect(section.text).toEqual({
       type: "plain_text",
-      text: "when should the daily report blow in? times are in your slack timezone.",
+      text: "when should i bring you the daily report? times are in your slack timezone :3",
     });
 
     expect(actions.type).toBe("actions");
@@ -36,7 +36,7 @@ describe("buildPicker", () => {
     expect(button).toEqual({
       type: "button",
       action_id: PICKER_ON_ACTION,
-      text: { type: "plain_text", text: "turn on" },
+      text: { type: "plain_text", text: "wake me up :3" },
       style: "primary",
     });
   });

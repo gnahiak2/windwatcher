@@ -44,15 +44,15 @@ function report(overrides: ReportOverrides = {}): Report {
 describe("formatReport", () => {
   it("formats the report layout exactly", () => {
     const expected = [
-      "🍃 #random: barely a breeze",
+      "🍃 #random: barely a breeze (=-ω-=)",
       "deadness 78/100 · last 30 days",
-      "almost still. one leaf moved, maybe.",
+      "a teeny tiny draft. i'm keeping my blanket",
       "",
       "```",
-      "last message         6 days ago (nov 8, 22:13)",
-      "busiest time         14:00-17:00 (UTC)",
+      "last peep            6 days ago (nov 8, 22:13)",
+      "zoomies o'clock      14:00-17:00 (UTC)",
       "messages             14 (was 61 the month before)",
-      "longest silence      9 days",
+      "longest nap          9 days",
       "```",
     ].join("\n");
 
@@ -67,10 +67,10 @@ describe("formatReport", () => {
     const rows = lines.slice(firstFence + 1, secondFence);
 
     expect(rows.map((line) => line.slice(0, 21).trimEnd())).toEqual([
-      "last message",
-      "busiest time",
+      "last peep",
+      "zoomies o'clock",
       "messages",
-      "longest silence",
+      "longest nap",
     ]);
     for (const row of rows) {
       expect(row.slice(21).length).toBeGreaterThan(0);
@@ -94,7 +94,7 @@ describe("formatReport", () => {
           verdict: "gale",
         }),
       ),
-    ).toContain("💨 #general: gale");
+    ).toContain("💨 #general: gale (=^o^=)");
   });
 
   it("breezy uses 🌬️", () => {
@@ -110,7 +110,7 @@ describe("formatReport", () => {
           verdict: "breezy",
         }),
       ),
-    ).toContain("🌬️ #general: breezy");
+    ).toContain("🌬️ #general: breezy (=^･ω･^=)");
   });
 
   it("dead calm uses 🪦", () => {
@@ -126,7 +126,7 @@ describe("formatReport", () => {
           verdict: "dead calm",
         }),
       ),
-    ).toContain("🪦 #archived: dead calm");
+    ).toContain("🪦 #archived: dead calm (=x ω x=)");
   });
 
   it("windowDays singular when 1", () => {
@@ -325,7 +325,7 @@ describe("formatReport", () => {
         verdict: "gale",
       }),
     );
-    expect(formatted).toContain("last message         just now");
+    expect(formatted).toContain("last peep            just now");
     expect(formatted).not.toContain("just now ago");
   });
 
@@ -341,13 +341,13 @@ describe("formatReport", () => {
         verdict: "gale",
       }),
     );
-    expect(formatted).toContain("longest silence      under a minute");
-    expect(formatted).not.toContain("longest silence      just now");
+    expect(formatted).toContain("longest nap          under a minute");
+    expect(formatted).not.toContain("longest nap          just now");
   });
 
   it("adds # to bare channel name random", () => {
     expect(formatReport(report({ channelName: "random" }))).toContain(
-      "🍃 #random: barely a breeze",
+      "🍃 #random: barely a breeze (=-ω-=)",
     );
   });
 
@@ -363,7 +363,7 @@ describe("formatReport", () => {
         verdict: "gale",
       }),
     );
-    expect(formatted).toContain("💨 #general: gale");
+    expect(formatted).toContain("💨 #general: gale (=^o^=)");
   });
 
   it("shows the local date and time on the last message line", () => {
@@ -372,7 +372,7 @@ describe("formatReport", () => {
     const formatted = formatReport(
       report({ nowMs, lastMessageMs, timeZone: "Asia/Shanghai" }),
     );
-    expect(formatted).toContain("last message         2 days ago (dec 23, 14:32)");
+    expect(formatted).toContain("last peep            2 days ago (dec 23, 14:32)");
   });
 
   it("shows the local date and time after just now", () => {
@@ -380,7 +380,7 @@ describe("formatReport", () => {
     const formatted = formatReport(
       report({ nowMs, lastMessageMs: nowMs - 30_000, timeZone: "UTC" }),
     );
-    expect(formatted).toContain("last message         just now (jan 5, 03:07)");
+    expect(formatted).toContain("last peep            just now (jan 5, 03:07)");
   });
 
   it("uses 00:00 for local midnight", () => {
@@ -388,7 +388,7 @@ describe("formatReport", () => {
     const formatted = formatReport(
       report({ nowMs, lastMessageMs: nowMs - 10_000, timeZone: "UTC" }),
     );
-    expect(formatted).toContain("last message         just now (jan 5, 00:00)");
+    expect(formatted).toContain("last peep            just now (jan 5, 00:00)");
   });
 
   it("adds nothing to the last message line when there is no message", () => {
@@ -399,28 +399,28 @@ describe("formatReport", () => {
         timeZone: "Asia/Shanghai",
       }),
     );
-    expect(formatted).toContain("last message         none in the last 60 days\n");
+    expect(formatted).toContain("last peep            none in the last 60 days\n");
   });
 
   it("formats the busiest time with the timezone", () => {
     const formatted = formatReport(
       report({ busiestStartHour: 14, timeZone: "Asia/Shanghai" }),
     );
-    expect(formatted).toContain("busiest time         14:00-17:00 (Asia/Shanghai)");
+    expect(formatted).toContain("zoomies o'clock      14:00-17:00 (Asia/Shanghai)");
   });
 
   it("wraps the busiest time end past midnight", () => {
     const formatted = formatReport(
       report({ busiestStartHour: 22, timeZone: "Asia/Shanghai" }),
     );
-    expect(formatted).toContain("busiest time         22:00-01:00 (Asia/Shanghai)");
+    expect(formatted).toContain("zoomies o'clock      22:00-01:00 (Asia/Shanghai)");
   });
 
   it("shows not enough messages yet when the busiest hour is null", () => {
     const formatted = formatReport(
       report({ busiestStartHour: null, timeZone: "Asia/Shanghai" }),
     );
-    expect(formatted).toContain("busiest time         not enough messages yet");
+    expect(formatted).toContain("zoomies o'clock      not enough messages yet");
     expect(formatted).not.toContain("not enough messages yet (");
   });
 
@@ -428,9 +428,9 @@ describe("formatReport", () => {
     const lines = formatReport(
       report({ busiestStartHour: 14, timeZone: "Asia/Shanghai" }),
     ).split("\n");
-    const lastIndex = lines.findIndex((line) => line.startsWith("last message"));
+    const lastIndex = lines.findIndex((line) => line.startsWith("last peep"));
     expect(lines[lastIndex + 1]).toBe(
-      "busiest time         14:00-17:00 (Asia/Shanghai)",
+      "zoomies o'clock      14:00-17:00 (Asia/Shanghai)",
     );
   });
 
@@ -440,7 +440,7 @@ describe("formatReport", () => {
 
     expect(withDescription).toBe(
       base.replace(
-        "almost still. one leaf moved, maybe.",
+        "a teeny tiny draft. i'm keeping my blanket",
         "a deranged gemini forecast.",
       ),
     );
@@ -465,12 +465,12 @@ describe("HELP_TEXT", () => {
       [
         "```",
         "/windwatcher              sniff the wind in this channel",
-        "/windwatcher share        tell the whole channel how dead it is",
-        "/windwatcher daily        see if the daily report is on",
+        "/windwatcher share        tell everybody how dead it is, nya",
+        "/windwatcher daily        see if my daily report is on",
         "/windwatcher on           pick a time for a daily report",
         "/windwatcher on 09:00     skip the picker, just set it",
-        "/windwatcher off          let the wind rest (no more daily reports)",
-        "/windwatcher help         you are here",
+        "/windwatcher off          let me nap (no more daily reports)",
+        "/windwatcher help         you are here :3",
         "```",
       ].join("\n"),
     );
@@ -480,28 +480,28 @@ describe("HELP_TEXT", () => {
 describe("verdict quips", () => {
   const QUIPS: Record<Report["verdict"], string[]> = {
     gale: [
-      "hold onto your hats, it's loud in here.",
-      "a full gale. the forecast is all wind.",
-      "batten down the hatches, this channel is blowing.",
-      "gusty and nonstop. bring a windbreaker.",
+      "nyaaa it's so loud in here, my ears are flapping!!",
+      "hold onto your whiskers, it's a full gale :3",
+      "so many messages,,, i'm being blown off the windowsill",
+      "zoomies weather!! everybody's awake ^w^",
     ],
     breezy: [
-      "a nice steady wind. someone's home.",
-      "a gentle breeze. not a hurricane, not a whisper.",
-      "breezy today. the air is moving.",
-      "a pleasant breeze. windows open.",
+      "mrrp, a nice breeze. perfect for a windowsill nap :3",
+      "my whiskers are wiggling. someone's home!",
+      "soft wind, soft paws, good channel ^w^",
+      "a cozy little breeze. i approve, nya",
     ],
     "barely a breeze": [
-      "i felt something. might've been the fridge.",
-      "a tiny draft. barely worth a jacket.",
-      "the wind is shy today.",
-      "almost still. one leaf moved, maybe.",
+      "mrrp? i felt something. might've been my own tail,,,",
+      "one leaf moved. i chased it. now it's quiet again",
+      "it's so sleepy in here,,, _yawns_",
+      "a teeny tiny draft. i'm keeping my blanket",
     ],
     "dead calm": [
-      "a tumbleweed rolled by. it didn't stay.",
-      "dead calm. the air is holding its breath.",
-      "not a whisper of wind out there.",
-      "the wind is on vacation.",
+      "mrrp,,, i poked the channel and it didn't move.",
+      "hello? nya? ,,,only my echo came back",
+      "so quiet i can hear my own whiskers",
+      "a tumbleweed rolled by. i sat on it. it's mine now",
     ],
   };
   const VERDICTS = Object.keys(QUIPS) as Report["verdict"][];

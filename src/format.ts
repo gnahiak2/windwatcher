@@ -2,28 +2,28 @@ import { DAY_MS, type Report, type Verdict } from './types.js';
 
 const QUIPS: Record<Verdict, readonly [string, string, string, string]> = {
   gale: [
-    "hold onto your hats, it's loud in here.",
-    "a full gale. the forecast is all wind.",
-    "batten down the hatches, this channel is blowing.",
-    "gusty and nonstop. bring a windbreaker.",
+    "nyaaa it's so loud in here, my ears are flapping!!",
+    "hold onto your whiskers, it's a full gale :3",
+    "so many messages,,, i'm being blown off the windowsill",
+    "zoomies weather!! everybody's awake ^w^",
   ],
   breezy: [
-    "a nice steady wind. someone's home.",
-    "a gentle breeze. not a hurricane, not a whisper.",
-    "breezy today. the air is moving.",
-    "a pleasant breeze. windows open.",
+    "mrrp, a nice breeze. perfect for a windowsill nap :3",
+    "my whiskers are wiggling. someone's home!",
+    "soft wind, soft paws, good channel ^w^",
+    "a cozy little breeze. i approve, nya",
   ],
   'barely a breeze': [
-    "i felt something. might've been the fridge.",
-    "a tiny draft. barely worth a jacket.",
-    "the wind is shy today.",
-    "almost still. one leaf moved, maybe.",
+    "mrrp? i felt something. might've been my own tail,,,",
+    "one leaf moved. i chased it. now it's quiet again",
+    "it's so sleepy in here,,, _yawns_",
+    "a teeny tiny draft. i'm keeping my blanket",
   ],
   'dead calm': [
-    "a tumbleweed rolled by. it didn't stay.",
-    "dead calm. the air is holding its breath.",
-    "not a whisper of wind out there.",
-    "the wind is on vacation.",
+    "mrrp,,, i poked the channel and it didn't move.",
+    "hello? nya? ,,,only my echo came back",
+    "so quiet i can hear my own whiskers",
+    "a tumbleweed rolled by. i sat on it. it's mine now",
   ],
 };
 
@@ -47,7 +47,7 @@ export function formatReport(r: Report, description?: string | null): string {
   
   // Headline
   const channelName = r.channelName.startsWith('#') ? r.channelName : `#${r.channelName}`;
-  lines.push(`${emoji} ${channelName}: ${r.verdict}`);
+  lines.push(`${emoji} ${channelName}: ${r.verdict} ${verdictFace(r.verdict)}`);
   lines.push(`deadness ${r.score}/100 · ${windowLabel}`);
   const quip =
     description !== undefined && description !== null && description.length > 0
@@ -66,10 +66,10 @@ export function formatReport(r: Report, description?: string | null): string {
     r.stats.previousMessages,
     r.timeZone,
   );
-  lines.push(`last message         ${lastMessageLine}`);
+  lines.push(`last peep            ${lastMessageLine}`);
   
   const busiestLine = formatBusiestTime(r.stats.busiestStartHour, r.timeZone);
-  lines.push(`busiest time         ${busiestLine}`);
+  lines.push(`zoomies o'clock      ${busiestLine}`);
   
   // Messages
   const messagesLine = formatMessages(r.stats.messages, r.stats.previousMessages);
@@ -77,7 +77,7 @@ export function formatReport(r: Report, description?: string | null): string {
   
   // Longest silence
   const silenceLine = formatSilence(r.stats.longestSilenceMs);
-  lines.push(`longest silence      ${silenceLine}`);
+  lines.push(`longest nap          ${silenceLine}`);
   
   lines.push('```');
   
@@ -96,6 +96,21 @@ function verdictEmoji(verdict: string): string {
       return '🪦';
     default:
       return '🍃';
+  }
+}
+
+function verdictFace(verdict: string): string {
+  switch (verdict) {
+    case 'gale':
+      return '(=^o^=)';
+    case 'breezy':
+      return '(=^･ω･^=)';
+    case 'barely a breeze':
+      return '(=-ω-=)';
+    case 'dead calm':
+      return '(=x ω x=)';
+    default:
+      return '(=-ω-=)';
   }
 }
 
@@ -203,11 +218,11 @@ export function formatDuration(ms: number): string {
 export const HELP_TEXT = [
   '```',
   '/windwatcher              sniff the wind in this channel',
-  '/windwatcher share        tell the whole channel how dead it is',
-  '/windwatcher daily        see if the daily report is on',
+  '/windwatcher share        tell everybody how dead it is, nya',
+  '/windwatcher daily        see if my daily report is on',
   '/windwatcher on           pick a time for a daily report',
   '/windwatcher on 09:00     skip the picker, just set it',
-  '/windwatcher off          let the wind rest (no more daily reports)',
-  '/windwatcher help         you are here',
+  '/windwatcher off          let me nap (no more daily reports)',
+  '/windwatcher help         you are here :3',
   '```',
 ].join('\n');

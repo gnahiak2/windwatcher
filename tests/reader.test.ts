@@ -153,7 +153,7 @@ describe("readChannel", () => {
     expect(histArgs).toMatchObject({
       channel: "C123",
       inclusive: true,
-      limit: 200,
+      limit: 999,
     });
     expect(histArgs.oldest).toBe(String(OLDEST_SEC));
     expect(histArgs.latest).toBe(String(NOW_SEC));
@@ -274,7 +274,7 @@ describe("readChannel", () => {
     expect(client.conversations.history).toHaveBeenCalledTimes(2);
     expect(client.conversations.history.mock.calls[1][0].cursor).toBe("H1");
     for (const args of historyCalls(client)) {
-      expect(args).toMatchObject({ channel: "C1", inclusive: true, limit: 200 });
+      expect(args).toMatchObject({ channel: "C1", inclusive: true, limit: 999 });
       expect(args.oldest).toBe(String(OLDEST_SEC));
       expect(args.latest).toBe(String(NOW_SEC));
     }
@@ -647,7 +647,7 @@ describe("readChannel", () => {
       "P3",
     ]);
     for (const args of historyCalls(client)) {
-      expect(args).toMatchObject({ channel: "C1", inclusive: true, limit: 200 });
+      expect(args).toMatchObject({ channel: "C1", inclusive: true, limit: 999 });
     }
     expect(snap.threadReplies).toHaveLength(500);
     expect(snap.threadReplies.every((thread) => thread.count === 1)).toBe(true);
