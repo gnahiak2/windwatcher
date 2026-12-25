@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "bun:test";
 import { createHandler, type HandlerDeps } from "../src/app.js";
 import type { ChannelSnapshot, DailySetting } from "../src/types.js";
 
+const READING_PROGRESS_REPLY = "sniffing the wind... busy channels can take a few minutes.";
+const DAILY_SET_PROGRESS_REPLY =
+  "checking i can feel the wind here... busy channels can take a few minutes.";
+
 function snapshot(): ChannelSnapshot {
   return {
     channelName: "random",
@@ -88,13 +92,14 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(deps.readChannel).toHaveBeenCalledWith("C123");
-    expect(replies).toHaveLength(1);
-    expect(replies[0]).toContain("#random");
-    expect(replies[0]).toContain("deadness");
+    expect(replies).toHaveLength(2);
+    expect(replies[0]).toBe(READING_PROGRESS_REPLY);
+    expect(replies[1]).toContain("#random");
+    expect(replies[1]).toContain("deadness");
     expect(deps.postMessage).not.toHaveBeenCalled();
   });
 
-  it("share reads channel and posts report (no private reply on success)", async () => {
+  it("share reads channel and posts report (only progress reply, no final private reply)", async () => {
     const deps = makeDeps();
     const handler = createHandler(deps);
     const { input, replies } = makeInput({ text: "share" });
@@ -105,7 +110,7 @@ describe("createHandler", () => {
     expect(deps.postMessage).toHaveBeenCalledTimes(1);
     expect(deps.posts[0].channelId).toBe("C123");
     expect(deps.posts[0].text).toContain("#random");
-    expect(replies).toHaveLength(0);
+    expect(replies).toEqual([READING_PROGRESS_REPLY]);
   });
 
   it("help replies with HELP_TEXT", async () => {
@@ -246,6 +251,7 @@ describe("createHandler", () => {
       lastPostedDate: "2026-03-15",
     });
     expect(replies).toEqual([
+      DAILY_SET_PROGRESS_REPLY,
       "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
     ]);
   });
@@ -267,6 +273,7 @@ describe("createHandler", () => {
       lastPostedDate: null,
     });
     expect(replies).toEqual([
+      DAILY_SET_PROGRESS_REPLY,
       "daily report set for 09:00 (America/New_York), starting today. i'll go warm up my weather vane.",
     ]);
   });
@@ -288,6 +295,7 @@ describe("createHandler", () => {
     const saved = deps.storeData.get("C123");
     expect(saved?.lastPostedDate).toBe("2026-03-15");
     expect(replies).toEqual([
+      DAILY_SET_PROGRESS_REPLY,
       "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
     ]);
   });
@@ -306,7 +314,10 @@ describe("createHandler", () => {
     expect(deps.store.set).not.toHaveBeenCalled();
     expect(deps.getTimeZone).not.toHaveBeenCalled();
     expect(deps.storeData.size).toBe(0);
-    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
+    expect(replies).toEqual([
+      DAILY_SET_PROGRESS_REPLY,
+      "the wind knocked my notes away. try again in a minute.",
+    ]);
   });
 
   it("saves nothing when getTimeZone fails during daily-set", async () => {
@@ -323,7 +334,10 @@ describe("createHandler", () => {
     expect(deps.readChannel).toHaveBeenCalledWith("C123");
     expect(deps.store.set).not.toHaveBeenCalled();
     expect(deps.storeData.size).toBe(0);
-    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
+    expect(replies).toEqual([
+      DAILY_SET_PROGRESS_REPLY,
+      "the wind knocked my notes away. try again in a minute.",
+    ]);
   });
 
   it("replies failure when save fails during daily-set (nothing saved)", async () => {
@@ -338,7 +352,10 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(set).toHaveBeenCalledTimes(1);
-    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
+    expect(replies).toEqual([
+      DAILY_SET_PROGRESS_REPLY,
+      "the wind knocked my notes away. try again in a minute.",
+    ]);
     expect(deps.errors).toHaveLength(1);
     expect(deps.errors[0].channelId).toBe("C123");
   });
@@ -355,6 +372,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
+      READING_PROGRESS_REPLY,
       "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
     ]);
     expect(deps.errors).toHaveLength(0);
@@ -372,6 +390,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
+      DAILY_SET_PROGRESS_REPLY,
       "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
     ]);
     expect(deps.store.set).not.toHaveBeenCalled();
@@ -390,7 +409,10 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
-    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
+    expect(replies).toEqual([
+      READING_PROGRESS_REPLY,
+      "the wind knocked my notes away. try again in a minute.",
+    ]);
   });
 
   it("share: failing postMessage logs and replies generic failure", async () => {
@@ -406,7 +428,10 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
-    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
+    expect(replies).toEqual([
+      READING_PROGRESS_REPLY,
+      "the wind knocked my notes away. try again in a minute.",
+    ]);
   });
 
   it("share: NotInChannel on postMessage replies invite message", async () => {
@@ -421,6 +446,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
+      READING_PROGRESS_REPLY,
       "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
     ]);
   });
@@ -463,10 +489,12 @@ describe("createHandler", () => {
     };
 
     await expect(handler(input)).resolves.toBeUndefined();
-    // logError called for the original error, then for the reply failure
-    expect(deps.errors.length).toBe(2);
-    expect(deps.errors[0]).toEqual({ channelId: "C123", error: boom });
-    expect(deps.errors[1]).toEqual({ channelId: "C123", error: replyErr });
+    // logError called for the progress reply failure, the original error, then the error reply failure
+    expect(deps.errors).toEqual([
+      { channelId: "C123", error: replyErr },
+      { channelId: "C123", error: boom },
+      { channelId: "C123", error: replyErr },
+    ]);
   });
 
   it("handler never rejects on unexpected thrown non-error", async () => {
@@ -479,7 +507,158 @@ describe("createHandler", () => {
     const { input, replies } = makeInput({ text: "" });
 
     await expect(handler(input)).resolves.toBeUndefined();
-    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
+    expect(replies).toEqual([
+      READING_PROGRESS_REPLY,
+      "the wind knocked my notes away. try again in a minute.",
+    ]);
     expect(deps.errors[0].channelId).toBe("C123");
+  });
+
+  it("check sends the progress reply before readChannel", async () => {
+    const order: string[] = [];
+    const deps = makeDeps({
+      readChannel: vi.fn(async () => {
+        order.push("readChannel");
+        return snapshot();
+      }),
+    });
+    const handler = createHandler(deps);
+    const { input } = makeInput({ text: "check" });
+    const originalReply = input.reply;
+    input.reply = vi.fn(async (text: string) => {
+      order.push(`reply:${text}`);
+      await originalReply(text);
+    });
+
+    await handler(input);
+
+    expect(order[0]).toBe(`reply:${READING_PROGRESS_REPLY}`);
+    expect(order[1]).toBe("readChannel");
+  });
+
+  it("share sends the progress reply before readChannel", async () => {
+    const order: string[] = [];
+    const deps = makeDeps({
+      readChannel: vi.fn(async () => {
+        order.push("readChannel");
+        return snapshot();
+      }),
+    });
+    const handler = createHandler(deps);
+    const { input } = makeInput({ text: "share" });
+    const originalReply = input.reply;
+    input.reply = vi.fn(async (text: string) => {
+      order.push(`reply:${text}`);
+      await originalReply(text);
+    });
+
+    await handler(input);
+
+    expect(order[0]).toBe(`reply:${READING_PROGRESS_REPLY}`);
+    expect(order[1]).toBe("readChannel");
+  });
+
+  it("daily-set sends the progress reply before readChannel", async () => {
+    const order: string[] = [];
+    const deps = makeDeps({
+      readChannel: vi.fn(async () => {
+        order.push("readChannel");
+        return snapshot();
+      }),
+    });
+    const handler = createHandler(deps);
+    const { input } = makeInput({ text: "daily 09:00" });
+    const originalReply = input.reply;
+    input.reply = vi.fn(async (text: string) => {
+      order.push(`reply:${text}`);
+      await originalReply(text);
+    });
+
+    await handler(input);
+
+    expect(order[0]).toBe(`reply:${DAILY_SET_PROGRESS_REPLY}`);
+    expect(order[1]).toBe("readChannel");
+  });
+
+  it("a failed progress reply is logged and check still sends the report", async () => {
+    const progressErr = new Error("progress reply failed");
+    const deps = makeDeps();
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "" });
+    let call = 0;
+    input.reply = vi.fn(async (text: string) => {
+      call += 1;
+      if (call === 1) throw progressErr;
+      replies.push(text);
+    });
+
+    await handler(input);
+
+    expect(deps.readChannel).toHaveBeenCalledWith("C123");
+    expect(deps.errors).toEqual([{ channelId: "C123", error: progressErr }]);
+    expect(replies).toHaveLength(1);
+    expect(replies[0]).toContain("#random");
+    expect(replies[0]).toContain("deadness");
+  });
+
+  it("a failed progress reply is logged and share still posts the report", async () => {
+    const progressErr = new Error("progress reply failed");
+    const deps = makeDeps();
+    const handler = createHandler(deps);
+    const { input } = makeInput({ text: "share" });
+    input.reply = vi.fn(async () => {
+      throw progressErr;
+    });
+
+    await handler(input);
+
+    expect(deps.readChannel).toHaveBeenCalledWith("C123");
+    expect(deps.postMessage).toHaveBeenCalledTimes(1);
+    expect(deps.posts[0].channelId).toBe("C123");
+    expect(deps.posts[0].text).toContain("#random");
+    expect(deps.errors).toEqual([{ channelId: "C123", error: progressErr }]);
+  });
+
+  it("a failed progress reply is logged and daily-set still saves and replies", async () => {
+    const progressErr = new Error("progress reply failed");
+    const deps = makeDeps();
+    const handler = createHandler(deps);
+    const { input, replies } = makeInput({ text: "daily 09:00" });
+    let call = 0;
+    input.reply = vi.fn(async (text: string) => {
+      call += 1;
+      if (call === 1) throw progressErr;
+      replies.push(text);
+    });
+
+    await handler(input);
+
+    expect(deps.readChannel).toHaveBeenCalledWith("C123");
+    expect(deps.store.set).toHaveBeenCalledTimes(1);
+    expect(deps.errors).toEqual([{ channelId: "C123", error: progressErr }]);
+    expect(replies).toEqual([
+      "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
+    ]);
+  });
+
+  it("help, daily-show, daily-off and daily-pick send no progress reply", async () => {
+    const cases = [
+      { text: "help", expectedReplies: 1 },
+      { text: "daily", expectedReplies: 1 },
+      { text: "daily off", expectedReplies: 1 },
+      { text: "on", expectedReplies: 0 },
+    ];
+    for (const { text, expectedReplies } of cases) {
+      const deps = makeDeps();
+      const handler = createHandler(deps);
+      const { input, replies } = makeInput({ text });
+
+      await handler(input);
+
+      expect(replies).toHaveLength(expectedReplies);
+      expect(replies).not.toContain(READING_PROGRESS_REPLY);
+      expect(replies).not.toContain(DAILY_SET_PROGRESS_REPLY);
+      expect(deps.readChannel).not.toHaveBeenCalled();
+    }
   });
 });
