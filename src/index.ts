@@ -3,11 +3,12 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import { App } from "@slack/bolt";
 import type { BlockAction } from "@slack/bolt";
-import type { WebClient } from "@slack/web-api";
+import { WebClient } from "@slack/web-api";
 import { DailyStore, createTicker } from "./schedule.js";
 import { buildReport } from "./measure.js";
 import { formatReport } from "./format.js";
 import { createHandler } from "./app.js";
+import { createHealthRoutes } from "./health.js";
 import { NotInChannelError, readChannel } from "./reader.js";
 import { PICKER_ON_ACTION, PICKER_TIME_ACTION, buildPicker, readPickedTime } from "./picker.js";
 
@@ -75,6 +76,33 @@ function logError(channelId: string, error: unknown): void {
   console.error(`windwatcher: ${channelId}: ${describeError(error)}`);
 }
 
+const healthClient = new WebClient(botToken, {
+  retryConfig: { retries: 0 },
+  timeout: 3000,
+  rejectRateLimitedCalls: true,
+});
+
+const healthRoutes = createHealthRoutes({
+  checkSlack: async () => {
+    const result = await healthClient.auth.test();
+    if (result.ok !== true) {
+      const error = new Error("auth.test failed");
+      (error as Error & { data?: { error?: string } }).data = {
+        error: result.error ?? "auth_test_failed",
+      };
+      throw error;
+    }
+  },
+  now: () => Date.now(),
+  timeoutMs: 3000,
+  logFailure: (error) => {
+    console.error(`windwatcher: healthz: ${describeError(error)}`);
+  },
+  logRecovery: () => {
+    console.log("windwatcher: healthz: slack check recovered");
+  },
+});
+
 async function getTimeZone(client: WebClient, userId: string): Promise<string> {
   const result = await client.users.info({ user: userId });
   const tz = result.user?.tz;
@@ -89,6 +117,7 @@ const app = new App({
   signingSecret,
   socketMode: false,
   endpoints: ["/slack/windwatcher/events"],
+  customRoutes: healthRoutes,
   deferInitialization: true,
 });
 
