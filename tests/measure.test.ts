@@ -10,6 +10,7 @@ function snap(overrides: Partial<ChannelSnapshot> = {}): ChannelSnapshot {
     createdMs: 0,
     nowMs: NOW,
     messageTimesMs: [],
+    threadReplies: [],
     lastActivityMs: null,
     ...overrides,
   };
@@ -31,6 +32,7 @@ function snapAt(nowMs: number, messageTimesMs: number[]): ChannelSnapshot {
     createdMs: 0,
     nowMs,
     messageTimesMs,
+    threadReplies: [],
     lastActivityMs,
   };
 }
@@ -213,6 +215,103 @@ describe("computeStats", () => {
     const stats = computeStats(snap({ createdMs: NOW, nowMs: NOW }));
     expect(stats.windowDays).toBe(1);
     expect(stats.longestSilenceMs).toBe(0);
+  });
+
+  it("adds thread reply counts to messages and previous messages", () => {
+    const nowMs = utc(2026, 4, 20, 12, 0);
+    const windowStart = nowMs - 30 * DAY_MS;
+    const previousStart = windowStart - 30 * DAY_MS;
+    const stats = computeStats(
+      snap({
+        createdMs: previousStart,
+        nowMs,
+        messageTimesMs: [
+          nowMs - 5 * DAY_MS,
+          nowMs - 40 * DAY_MS,
+          windowStart,
+          previousStart,
+        ],
+        threadReplies: [
+          { atMs: nowMs - 5 * DAY_MS, count: 4 },
+          { atMs: nowMs - 40 * DAY_MS, count: 2 },
+          { atMs: windowStart, count: 3 },
+          { atMs: previousStart, count: 5 },
+        ],
+      }),
+      "UTC",
+    );
+
+    expect(stats.messages).toBe(9);
+    expect(stats.previousMessages).toBe(9);
+  });
+
+  it("uses counted thread replies in the score", () => {
+    const nowMs = utc(2026, 4, 20, 12, 0);
+    const createdMs = nowMs - 60 * DAY_MS;
+    const last = nowMs - 2 * DAY_MS;
+    const withoutCounts = buildReport(
+      snap({ createdMs, nowMs, messageTimesMs: [last], lastActivityMs: last }),
+      "UTC",
+    );
+    const withCounts = buildReport(
+      snap({
+        createdMs,
+        nowMs,
+        messageTimesMs: [last],
+        threadReplies: [{ atMs: last, count: 29 }],
+        lastActivityMs: last,
+      }),
+      "UTC",
+    );
+
+    expect(withoutCounts.stats.messages).toBe(1);
+    expect(withCounts.stats.messages).toBe(30);
+    expect(withCounts.score).toBeLessThan(withoutCounts.score);
+  });
+
+  it("uses only timestamps for last message, silence and busiest time", () => {
+    const nowMs = utc(2026, 4, 20, 15, 0);
+    const timestamps = [utc(2026, 4, 20, 10, 10), utc(2026, 4, 20, 10, 40)];
+    const windowStart = nowMs - 30 * DAY_MS;
+    const stats = computeStats(
+      snap({
+        nowMs,
+        messageTimesMs: timestamps,
+        threadReplies: [
+          { atMs: utc(2026, 4, 5, 12, 0), count: 50 },
+          { atMs: utc(2026, 4, 20, 14, 50), count: 50 },
+        ],
+        lastActivityMs: timestamps[timestamps.length - 1],
+      }),
+      "UTC",
+    );
+
+    expect(stats.messages).toBe(102);
+    expect(stats.lastMessageMs).toBe(timestamps[timestamps.length - 1]);
+    expect(stats.longestSilenceMs).toBe(timestamps[0] - windowStart);
+    expect(stats.busiestStartHour).toBeNull();
+  });
+
+  it("counts replies on the thread start day and the latest reply on its own day", () => {
+    const nowMs = utc(2026, 4, 20, 12, 0);
+    const parentMs = nowMs - 31 * DAY_MS;
+    const latestReplyMs = nowMs - 2 * DAY_MS;
+    const stats = computeStats(
+      snap({
+        createdMs: nowMs - 100 * DAY_MS,
+        nowMs,
+        messageTimesMs: [parentMs, latestReplyMs],
+        threadReplies: [{ atMs: parentMs, count: 3 }],
+        lastActivityMs: latestReplyMs,
+      }),
+      "UTC",
+    );
+
+    expect(stats.messages).toBe(1);
+    expect(stats.previousMessages).toBe(4);
+    expect(stats.lastMessageMs).toBe(latestReplyMs);
+    expect(stats.longestSilenceMs).toBe(latestReplyMs - (nowMs - 30 * DAY_MS));
+    expect(stats.busiestStartHour).toBeNull();
   });
 });
 

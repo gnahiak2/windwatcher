@@ -17,6 +17,7 @@ import { createHealthRoutes } from "./health.js";
 import { NotInChannelError, createChannelReader } from "./reader.js";
 import { OwnPosts } from "./own-posts.js";
 import { PICKER_ON_ACTION, PICKER_TIME_ACTION, buildPicker, readPickedTime } from "./picker.js";
+import type { ChannelSnapshot } from "./types.js";
 
 const compiled = import.meta.url.startsWith("file:///$bunfs/") || import.meta.url.includes("/~BUN/");
 const projectRoot = compiled
@@ -170,8 +171,16 @@ const readChannelCached = createChannelReader(app.client, (channelId, ts) =>
   ownPosts.has(channelId, ts),
 );
 
+async function readChannelMeasured(channelId: string): Promise<ChannelSnapshot> {
+  const startedAt = Date.now();
+  const snapshot = await readChannelCached(channelId, startedAt);
+  const elapsedMs = Date.now() - startedAt;
+  console.log(`windwatcher: ${channelId}: read in ${elapsedMs}ms`);
+  return snapshot;
+}
+
 const handler = createHandler({
-  readChannel: (channelId: string) => readChannelCached(channelId, Date.now()),
+  readChannel: (channelId: string) => readChannelMeasured(channelId),
   getTimeZone: (userId: string) => getTimeZone(app.client, userId),
   postMessage: async (channelId: string, text: string) => {
     const result = await app.client.chat.postMessage({ channel: channelId, text });
@@ -249,7 +258,7 @@ app.action(PICKER_ON_ACTION, async ({ ack, body, respond }) => {
 const ticker = createTicker({
   store,
   post: async (channelId: string) => {
-    const snapshot = await readChannelCached(channelId, Date.now());
+    const snapshot = await readChannelMeasured(channelId);
     const timeZone = store.get(channelId)?.timeZone ?? "UTC";
     const report = buildReport(snapshot, timeZone);
     const text = await renderReport(report, describeReport, (err) =>

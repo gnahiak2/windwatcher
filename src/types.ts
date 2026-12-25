@@ -1,14 +1,16 @@
 export const DAY_MS = 86_400_000;
 export const WINDOW_DAYS = 30;
 
-/** Channel messages from the last 60 days as timestamps, plus the latest activity time. */
+/** Channel messages from the last 60 days as timestamps and thread reply counts, plus the latest activity time. */
 export interface ChannelSnapshot {
   channelName: string;
   createdMs: number;
   nowMs: number;
-  /** In-range channel message and thread reply timestamps in milliseconds, in any order. */
+  /** In-range channel message and latest_reply timestamps in milliseconds, in any order. */
   messageTimesMs: number[];
-  /** Latest in-range channel message, thread reply, or latest_reply timestamp, or null. */
+  /** Thread reply counts keyed by the thread parent's timestamp in milliseconds. */
+  threadReplies: { atMs: number; count: number }[];
+  /** Latest in-range timestamp, or null. */
   lastActivityMs: number | null;
 }
 

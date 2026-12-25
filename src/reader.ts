@@ -38,13 +38,6 @@ async function callSlack<T>(fn: () => Promise<T>): Promise<T> {
 
 export type ChannelReader = (channelId: string, nowMs: number) => Promise<ChannelSnapshot>;
 
-interface CachedThread {
-  latestReply: string;
-  replyTs: string[];
-}
-
-type ChannelThreadCache = Map<string, CachedThread>;
-
 function tsToMs(value: unknown): number | null {
   // Slack ts is seconds as a decimal string like "1234567890.123456"
   if (typeof value !== "string" || value.length === 0) return null;
@@ -65,46 +58,6 @@ function nextCursor(page: unknown): string | undefined {
   return typeof next === "string" && next.length > 0 ? next : undefined;
 }
 
-async function readThreadReplyTs(
-  client: WebClient,
-  channelId: string,
-  parentTs: string,
-  oldest: string,
-): Promise<string[]> {
-  const seenTs = new Set<string>();
-  const replyTs: string[] = [];
-  let cursor: string | undefined = undefined;
-  do {
-    const page = await callSlack(() =>
-      client.conversations.replies({
-        channel: channelId,
-        ts: parentTs,
-        oldest,
-        limit: 200,
-        ...(cursor ? { cursor } : {}),
-      }),
-    );
-    const rawMessages = (page as { messages?: unknown }).messages;
-    if (Array.isArray(rawMessages)) {
-      for (const raw of rawMessages) {
-        if (typeof raw !== "object" || raw === null) continue;
-        const rawTs = (raw as { ts?: unknown }).ts;
-        if (
-          typeof rawTs === "string" &&
-          rawTs.length > 0 &&
-          tsToMs(rawTs) !== null &&
-          !seenTs.has(rawTs)
-        ) {
-          seenTs.add(rawTs);
-          replyTs.push(rawTs);
-        }
-      }
-    }
-    cursor = nextCursor(page);
-  } while (cursor);
-  return replyTs;
-}
-
 export type IsOwnPost = (channelId: string, ts: string) => boolean;
 
 export function createChannelReader(
@@ -112,28 +65,16 @@ export function createChannelReader(
   isOwnPost?: IsOwnPost,
 ): ChannelReader {
   const inFlight = new Map<string, Promise<ChannelSnapshot>>();
-  const caches = new Map<string, ChannelThreadCache>();
 
   return (channelId: string, nowMs: number): Promise<ChannelSnapshot> => {
     const running = inFlight.get(channelId);
     if (running) return running;
 
-    let cache = caches.get(channelId);
-    if (cache === undefined) {
-      cache = new Map();
-      caches.set(channelId, cache);
-    }
-
-    const pending = readChannelWithCache(client, channelId, nowMs, cache, isOwnPost)
-      .catch((err) => {
-        if (err instanceof NotInChannelError) {
-          caches.delete(channelId);
-        }
-        throw err;
-      })
-      .finally(() => {
+    const pending = readChannelInternal(client, channelId, nowMs, isOwnPost).finally(
+      () => {
         inFlight.delete(channelId);
-      });
+      },
+    );
     inFlight.set(channelId, pending);
     return pending;
   };
@@ -145,14 +86,13 @@ export async function readChannel(
   nowMs: number,
   isOwnPost?: IsOwnPost,
 ): Promise<ChannelSnapshot> {
-  return readChannelWithCache(client, channelId, nowMs, undefined, isOwnPost);
+  return readChannelInternal(client, channelId, nowMs, isOwnPost);
 }
 
-async function readChannelWithCache(
+async function readChannelInternal(
   client: WebClient,
   channelId: string,
   nowMs: number,
-  threadCache: ChannelThreadCache | undefined,
   isOwnPost: IsOwnPost | undefined,
 ): Promise<ChannelSnapshot> {
   // 1. conversations.info
@@ -174,13 +114,14 @@ async function readChannelWithCache(
   }
   const createdMs = created * 1000;
 
-  // 2. conversations.history, paginated. Each page is reduced to timestamps immediately.
+  // 2. conversations.history, paginated. Each page is reduced to ts, latest_reply and reply_count immediately.
   const oldestMs = nowMs - 60 * DAY_MS;
   const oldest = toSlackTsSeconds(oldestMs);
   const latest = toSlackTsSeconds(nowMs);
 
   const seenTs = new Set<string>();
   const messageTimesMs: number[] = [];
+  const threadReplies: { atMs: number; count: number }[] = [];
   let lastActivityMs: number | null = null;
 
   const noteActivity = (ms: number): void => {
@@ -189,7 +130,6 @@ async function readChannelWithCache(
     }
   };
 
-  const threads = new Map<string, string>();
   let cursor: string | undefined = undefined;
   do {
     const page = await callSlack(() =>
@@ -206,14 +146,19 @@ async function readChannelWithCache(
     if (Array.isArray(rawMessages)) {
       for (const raw of rawMessages) {
         if (typeof raw !== "object" || raw === null) continue;
-        const message = raw as { ts?: unknown; latest_reply?: unknown };
+        const message = raw as {
+          ts?: unknown;
+          latest_reply?: unknown;
+          reply_count?: unknown;
+        };
+
         const rawTs = message.ts;
-        let parentTs: string | null = null;
+        let parentMs: number | null = null;
         if (typeof rawTs === "string" && rawTs.length > 0) {
           const ms = tsToMs(rawTs);
-          if (ms !== null) {
-            parentTs = rawTs;
-            if (ms >= oldestMs && ms <= nowMs && !isOwnPost?.(channelId, rawTs)) {
+          if (ms !== null && ms >= oldestMs && ms <= nowMs) {
+            parentMs = ms;
+            if (!isOwnPost?.(channelId, rawTs)) {
               if (!seenTs.has(rawTs)) {
                 seenTs.add(rawTs);
                 messageTimesMs.push(ms);
@@ -222,66 +167,44 @@ async function readChannelWithCache(
             }
           }
         }
+
         const rawLatestReply = message.latest_reply;
+        let latestReplyInRange = false;
         if (typeof rawLatestReply === "string" && rawLatestReply.length > 0) {
           const replyMs = tsToMs(rawLatestReply);
-          if (replyMs !== null) {
-            if (
-              replyMs >= oldestMs &&
-              replyMs <= nowMs &&
-              !isOwnPost?.(channelId, rawLatestReply)
-            ) {
-              noteActivity(replyMs);
+          if (replyMs !== null && replyMs >= oldestMs && replyMs <= nowMs) {
+            latestReplyInRange = true;
+            if (!seenTs.has(rawLatestReply)) {
+              seenTs.add(rawLatestReply);
+              messageTimesMs.push(replyMs);
             }
-            if (parentTs !== null) {
-              threads.set(parentTs, rawLatestReply);
-            }
+            noteActivity(replyMs);
           }
+        }
+
+        const rawReplyCount = message.reply_count;
+        if (
+          parentMs !== null &&
+          typeof rawReplyCount === "number" &&
+          Number.isInteger(rawReplyCount) &&
+          rawReplyCount > 1
+        ) {
+          threadReplies.push({
+            atMs: parentMs,
+            count: rawReplyCount - (latestReplyInRange ? 1 : 0),
+          });
         }
       }
     }
     cursor = nextCursor(page);
   } while (cursor);
 
-  if (threadCache) {
-    for (const parentTs of [...threadCache.keys()]) {
-      if (!threads.has(parentTs)) {
-        threadCache.delete(parentTs);
-      }
-    }
-  }
-
-  // 3. conversations.replies for each thread, paginated. Timestamps only.
-  for (const [parentTs, latestReply] of threads) {
-    const cached = threadCache?.get(parentTs);
-    let replyTs: string[];
-    if (cached && cached.latestReply === latestReply) {
-      replyTs = cached.replyTs;
-    } else {
-      replyTs = await readThreadReplyTs(client, channelId, parentTs, oldest);
-      if (threadCache) {
-        threadCache.set(parentTs, { latestReply, replyTs });
-      }
-    }
-
-    for (const ts of replyTs) {
-      const ms = tsToMs(ts);
-      if (ms === null) continue;
-      if (ms < oldestMs || ms > nowMs) continue;
-      if (isOwnPost?.(channelId, ts)) continue;
-      if (!seenTs.has(ts)) {
-        seenTs.add(ts);
-        messageTimesMs.push(ms);
-      }
-      noteActivity(ms);
-    }
-  }
-
   return {
     channelName,
     createdMs,
     nowMs,
     messageTimesMs,
+    threadReplies,
     lastActivityMs,
   };
 }
