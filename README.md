@@ -169,7 +169,7 @@ a channel with no human messages in the window scores 100. only human messages c
 
 ## what is stored
 
-daily settings are stored locally in `data/daily.json` (channel ID, time, timezone, and last posted date). windwatcher does not store message text or tokens. `.env` and `data/` are gitignored.
+daily settings are stored locally in `data/daily.json` (channel ID, time, timezone, and last posted date). windwatcher does not store message text or tokens; already-read threads are remembered only in memory while it runs. `.env` and `data/` are gitignored.
 
 ## running the tests
 
@@ -183,6 +183,7 @@ bun run typecheck
 - it only works while the container or process is running.
 - it misses new replies in threads whose first message is more than 60 days old.
 - it reads only channels the bot has been invited to.
+- the first report after a restart can take a few minutes in busy channels; later reports are faster because already-read threads are remembered in memory.
 
 ## license
 

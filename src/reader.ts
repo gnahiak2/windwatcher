@@ -43,8 +43,41 @@ type RawMessage = {
   subtype?: string;
   thread_ts?: string;
   reply_count?: number;
+  latest_reply?: string;
   // text and other fields intentionally ignored
 };
+
+type StoredMessage = {
+  ts?: string;
+  thread_ts?: string;
+  user?: string;
+  bot_id?: string;
+  subtype?: string;
+};
+
+type CachedThread = {
+  replyCount: number;
+  latestReply: string | undefined;
+  messages: StoredMessage[];
+};
+
+export type ChannelReader = (channelId: string, nowMs: number) => Promise<ChannelSnapshot>;
+
+function toStoredMessage(msg: RawMessage): StoredMessage {
+  const stored: StoredMessage = {};
+  if (typeof msg.ts === "string") stored.ts = msg.ts;
+  if (typeof msg.thread_ts === "string") stored.thread_ts = msg.thread_ts;
+  if (typeof msg.user === "string") stored.user = msg.user;
+  if (typeof msg.bot_id === "string") stored.bot_id = msg.bot_id;
+  if (typeof msg.subtype === "string") stored.subtype = msg.subtype;
+  return stored;
+}
+
+function latestReplyOf(msg: RawMessage): string | undefined {
+  return typeof msg.latest_reply === "string" && msg.latest_reply.length > 0
+    ? msg.latest_reply
+    : undefined;
+}
 
 type RawUser = {
   id?: string;
@@ -93,10 +126,51 @@ function isHumanMember(user: RawUser): boolean {
   return true;
 }
 
+export function createChannelReader(client: WebClient): ChannelReader {
+  const threadCache = new Map<string, Map<string, CachedThread>>();
+  const inFlight = new Map<string, Promise<ChannelSnapshot>>();
+
+  return (channelId: string, nowMs: number): Promise<ChannelSnapshot> => {
+    const running = inFlight.get(channelId);
+    if (running) return running;
+
+    const pending = readChannelWithCache(client, channelId, nowMs, threadCache).finally(() => {
+      inFlight.delete(channelId);
+    });
+    inFlight.set(channelId, pending);
+    return pending;
+  };
+}
+
 export async function readChannel(
   client: WebClient,
   channelId: string,
   nowMs: number,
+): Promise<ChannelSnapshot> {
+  return readChannelWithCache(client, channelId, nowMs, new Map());
+}
+
+async function readChannelWithCache(
+  client: WebClient,
+  channelId: string,
+  nowMs: number,
+  threadCache: Map<string, Map<string, CachedThread>>,
+): Promise<ChannelSnapshot> {
+  try {
+    return await readChannelUncached(client, channelId, nowMs, threadCache);
+  } catch (err) {
+    if (err instanceof NotInChannelError) {
+      threadCache.delete(channelId);
+    }
+    throw err;
+  }
+}
+
+async function readChannelUncached(
+  client: WebClient,
+  channelId: string,
+  nowMs: number,
+  threadCache: Map<string, Map<string, CachedThread>>,
 ): Promise<ChannelSnapshot> {
   // 1. conversations.info
   const info = await callSlack(() =>
@@ -144,21 +218,53 @@ export async function readChannel(
   } while (historyCursor);
 
   // 3. replies for each history message where thread_ts === ts and reply_count > 0
-  const threadParents: string[] = [];
+  const threadParents: Array<{
+    ts: string;
+    replyCount: number;
+    latestReply: string | undefined;
+  }> = [];
+  const historyTs = new Set<string>();
   for (const m of historyMessages) {
+    if (typeof m.ts !== "string") continue;
+    historyTs.add(m.ts);
     if (
-      typeof m.ts === "string" &&
       typeof m.thread_ts === "string" &&
       m.thread_ts === m.ts &&
       typeof m.reply_count === "number" &&
       m.reply_count > 0
     ) {
-      threadParents.push(m.ts);
+      threadParents.push({
+        ts: m.ts,
+        replyCount: m.reply_count,
+        latestReply: latestReplyOf(m),
+      });
     }
   }
 
-  const replyMessages: RawMessage[] = [];
-  for (const parentTs of threadParents) {
+  let channelCache = threadCache.get(channelId);
+  if (channelCache) {
+    for (const parentTs of [...channelCache.keys()]) {
+      if (!historyTs.has(parentTs)) channelCache.delete(parentTs);
+    }
+  }
+
+  const replyMessages: StoredMessage[] = [];
+  for (const parent of threadParents) {
+    const parentTs = parent.ts;
+    const cached = channelCache?.get(parentTs);
+    if (
+      cached &&
+      parent.latestReply !== undefined &&
+      cached.latestReply === parent.latestReply &&
+      cached.replyCount === parent.replyCount
+    ) {
+      for (const m of cached.messages) {
+        replyMessages.push(m);
+      }
+      continue;
+    }
+
+    const threadMessages: StoredMessage[] = [];
     let replyCursor: string | undefined = undefined;
     do {
       const page = await callSlack(() =>
@@ -171,11 +277,24 @@ export async function readChannel(
       );
       const pageMessages = ((page as { messages?: RawMessage[] }).messages ?? []) as RawMessage[];
       for (const m of pageMessages) {
-        replyMessages.push(m);
+        threadMessages.push(toStoredMessage(m));
       }
       const next = (page as { response_metadata?: { next_cursor?: string } }).response_metadata?.next_cursor;
       replyCursor = typeof next === "string" && next.length > 0 ? next : undefined;
     } while (replyCursor);
+
+    if (!channelCache) {
+      channelCache = new Map<string, CachedThread>();
+      threadCache.set(channelId, channelCache);
+    }
+    channelCache.set(parentTs, {
+      replyCount: parent.replyCount,
+      latestReply: parent.latestReply,
+      messages: threadMessages,
+    });
+    for (const m of threadMessages) {
+      replyMessages.push(m);
+    }
   }
 
   // 4. members (paginated)

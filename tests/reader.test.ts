@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "bun:test";
 import type { WebClient } from "@slack/web-api";
-import { NotInChannelError, readChannel } from "../src/reader.js";
+import { NotInChannelError, createChannelReader, readChannel } from "../src/reader.js";
 
 const DAY_MS = 86_400_000;
 const NOW_MS = 1_700_000_000_000; // fixed "now"
@@ -716,5 +716,459 @@ describe("readChannel", () => {
       // nothing to assert about our code adding text — just ensure we didn't throw our own wrapped error.
       // The key contract is "never log or put in snapshot" — propagation is unchanged object.
     });
+  });
+});
+
+describe("createChannelReader", () => {
+  function makeReaderClient(
+    historyMessages: () => unknown[],
+    repliesFor: (args: { channel: string; ts: string; cursor?: string }) => unknown,
+  ): FakeClient {
+    const client = makeClient();
+    client.conversations.info = vi.fn().mockResolvedValue({
+      channel: { name: "general", created: 1_600_000_000, is_member: true },
+    });
+    client.conversations.history = vi.fn().mockImplementation(async () => ({
+      messages: historyMessages(),
+      response_metadata: { next_cursor: "" },
+    }));
+    client.conversations.replies = vi
+      .fn()
+      .mockImplementation(async (args: { channel: string; ts: string; cursor?: string }) =>
+        repliesFor(args),
+      );
+    client.conversations.members = vi.fn().mockResolvedValue({
+      members: ["U1", "U2", "U3"],
+      response_metadata: { next_cursor: "" },
+    });
+    client.users.list = vi.fn().mockResolvedValue({
+      members: [
+        { id: "U1", deleted: false, is_bot: false },
+        { id: "U2", deleted: false, is_bot: false },
+        { id: "U3", deleted: false, is_bot: false },
+      ],
+      response_metadata: { next_cursor: "" },
+    });
+    return client;
+  }
+
+  it("reuses unchanged threads and returns an identical snapshot on a second read", async () => {
+    const parentTs = tsMs(NOW_MS - 5000);
+    const replyTs = tsMs(NOW_MS - 4500);
+    const client = makeReaderClient(
+      () => [
+        {
+          ts: parentTs,
+          user: "U1",
+          thread_ts: parentTs,
+          reply_count: 1,
+          latest_reply: replyTs,
+          text: "parent secret",
+        },
+      ],
+      (args) => {
+        if (args.ts !== parentTs) throw new Error(`unexpected replies call for ${args.ts}`);
+        return {
+          messages: [
+            {
+              ts: parentTs,
+              user: "U1",
+              thread_ts: parentTs,
+              reply_count: 1,
+              latest_reply: replyTs,
+              text: "parent secret",
+            },
+            { ts: replyTs, user: "U2", thread_ts: parentTs, text: "reply secret" },
+          ],
+          response_metadata: { next_cursor: "" },
+        };
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    const first = await reader("C1", NOW_MS);
+    expect(client.conversations.replies).toHaveBeenCalledTimes(1);
+
+    const second = await reader("C1", NOW_MS);
+    expect(client.conversations.replies).toHaveBeenCalledTimes(1);
+    expect(second).toEqual(first);
+    expect(second.messages).toHaveLength(2);
+    expect(JSON.stringify(second)).not.toContain("secret");
+  });
+
+  it("refetches only the thread whose reply_count changed", async () => {
+    const parentA = tsMs(NOW_MS - 6000);
+    const parentB = tsMs(NOW_MS - 5000);
+    const replyA = tsMs(NOW_MS - 5900);
+    const replyB = tsMs(NOW_MS - 4900);
+    let countA = 1;
+    const client = makeReaderClient(
+      () => [
+        { ts: parentA, user: "U1", thread_ts: parentA, reply_count: countA, latest_reply: replyA },
+        { ts: parentB, user: "U1", thread_ts: parentB, reply_count: 1, latest_reply: replyB },
+      ],
+      (args) => {
+        if (args.ts === parentA) {
+          return {
+            messages: [
+              { ts: parentA, user: "U1", thread_ts: parentA },
+              { ts: replyA, user: "U2", thread_ts: parentA },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        if (args.ts === parentB) {
+          return {
+            messages: [
+              { ts: parentB, user: "U1", thread_ts: parentB },
+              { ts: replyB, user: "U3", thread_ts: parentB },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        throw new Error(`unexpected replies call for ${args.ts}`);
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    await reader("C1", NOW_MS);
+    const before = client.conversations.replies.mock.calls.length;
+    expect(before).toBe(2);
+
+    countA = 2;
+    await reader("C1", NOW_MS);
+    const refetched = (client.conversations.replies.mock.calls as Array<[{ ts: string }]>)
+      .slice(before)
+      .map((call) => call[0].ts);
+    expect(refetched).toEqual([parentA]);
+  });
+
+  it("refetches only the thread whose latest_reply changed", async () => {
+    const parentA = tsMs(NOW_MS - 6000);
+    const parentB = tsMs(NOW_MS - 5000);
+    const replyA = tsMs(NOW_MS - 5900);
+    const replyB = tsMs(NOW_MS - 4900);
+    let latestB = replyB;
+    const client = makeReaderClient(
+      () => [
+        { ts: parentA, user: "U1", thread_ts: parentA, reply_count: 1, latest_reply: replyA },
+        { ts: parentB, user: "U1", thread_ts: parentB, reply_count: 1, latest_reply: latestB },
+      ],
+      (args) => {
+        if (args.ts === parentA) {
+          return {
+            messages: [
+              { ts: parentA, user: "U1", thread_ts: parentA },
+              { ts: replyA, user: "U2", thread_ts: parentA },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        if (args.ts === parentB) {
+          return {
+            messages: [
+              { ts: parentB, user: "U1", thread_ts: parentB },
+              { ts: replyB, user: "U3", thread_ts: parentB },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        throw new Error(`unexpected replies call for ${args.ts}`);
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    await reader("C1", NOW_MS);
+    const before = client.conversations.replies.mock.calls.length;
+    expect(before).toBe(2);
+
+    latestB = tsMs(NOW_MS - 4000);
+    await reader("C1", NOW_MS);
+    const refetched = (client.conversations.replies.mock.calls as Array<[{ ts: string }]>)
+      .slice(before)
+      .map((call) => call[0].ts);
+    expect(refetched).toEqual([parentB]);
+  });
+
+  it("refetches a thread when the parent has no latest_reply", async () => {
+    const parentTs = tsMs(NOW_MS - 5000);
+    const replyTs = tsMs(NOW_MS - 4500);
+    const client = makeReaderClient(
+      () => [{ ts: parentTs, user: "U1", thread_ts: parentTs, reply_count: 1 }],
+      (args) => {
+        if (args.ts !== parentTs) throw new Error(`unexpected replies call for ${args.ts}`);
+        return {
+          messages: [
+            { ts: parentTs, user: "U1", thread_ts: parentTs },
+            { ts: replyTs, user: "U2", thread_ts: parentTs },
+          ],
+          response_metadata: { next_cursor: "" },
+        };
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    const first = await reader("C1", NOW_MS);
+    const second = await reader("C1", NOW_MS);
+    expect(client.conversations.replies).toHaveBeenCalledTimes(2);
+    expect(second).toEqual(first);
+  });
+
+  it("keeps finished threads but not a partial thread when a later thread fails halfway", async () => {
+    const parentA = tsMs(NOW_MS - 6000);
+    const parentB = tsMs(NOW_MS - 5000);
+    const replyA = tsMs(NOW_MS - 5900);
+    const replyB = tsMs(NOW_MS - 4900);
+    const boom = new Error("replies page failed");
+    let failB = true;
+    const client = makeReaderClient(
+      () => [
+        { ts: parentA, user: "U1", thread_ts: parentA, reply_count: 1, latest_reply: replyA },
+        { ts: parentB, user: "U1", thread_ts: parentB, reply_count: 1, latest_reply: replyB },
+      ],
+      (args) => {
+        if (args.ts === parentA) {
+          return {
+            messages: [
+              { ts: parentA, user: "U1", thread_ts: parentA },
+              { ts: replyA, user: "U2", thread_ts: parentA },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        if (args.ts === parentB) {
+          if (failB) {
+            if (!args.cursor) {
+              return {
+                messages: [{ ts: parentB, user: "U1", thread_ts: parentB }],
+                response_metadata: { next_cursor: "B_NEXT" },
+              };
+            }
+            throw boom;
+          }
+          return {
+            messages: [
+              { ts: parentB, user: "U1", thread_ts: parentB },
+              { ts: replyB, user: "U3", thread_ts: parentB },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        throw new Error(`unexpected replies call for ${args.ts}`);
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    await expect(reader("C1", NOW_MS)).rejects.toBe(boom);
+
+    failB = false;
+    const before = client.conversations.replies.mock.calls.length;
+    const snap = await reader("C1", NOW_MS);
+    const newCalls = (
+      client.conversations.replies.mock.calls as Array<[{ ts: string; cursor?: string }]>
+    ).slice(before);
+    expect(newCalls.map((call) => call[0].ts)).toEqual([parentB]);
+    expect(newCalls[0][0].cursor).toBeUndefined();
+    expect(snap.messages.map((m) => m.tsMs).sort((a, b) => a - b)).toEqual([
+      NOW_MS - 6000,
+      NOW_MS - 5900,
+      NOW_MS - 5000,
+      NOW_MS - 4900,
+    ]);
+  });
+
+  it("drops cached threads that are no longer in the 60-day history", async () => {
+    const oldParent = tsMs(NOW_MS - 10 * DAY_MS);
+    const keepParent = tsMs(NOW_MS - 5000);
+    const oldReply = tsMs(NOW_MS - 10 * DAY_MS + 1000);
+    const keepReply = tsMs(NOW_MS - 4000);
+    let includeOld = true;
+    const client = makeReaderClient(
+      () => {
+        const messages: Array<Record<string, unknown>> = [
+          { ts: keepParent, user: "U1", thread_ts: keepParent, reply_count: 1, latest_reply: keepReply },
+        ];
+        if (includeOld) {
+          messages.unshift({
+            ts: oldParent,
+            user: "U1",
+            thread_ts: oldParent,
+            reply_count: 1,
+            latest_reply: oldReply,
+          });
+        }
+        return messages;
+      },
+      (args) => {
+        if (args.ts === oldParent) {
+          return {
+            messages: [
+              { ts: oldParent, user: "U1", thread_ts: oldParent },
+              { ts: oldReply, user: "U2", thread_ts: oldParent },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        if (args.ts === keepParent) {
+          return {
+            messages: [
+              { ts: keepParent, user: "U1", thread_ts: keepParent },
+              { ts: keepReply, user: "U3", thread_ts: keepParent },
+            ],
+            response_metadata: { next_cursor: "" },
+          };
+        }
+        throw new Error(`unexpected replies call for ${args.ts}`);
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    await reader("C1", NOW_MS);
+    expect(client.conversations.replies).toHaveBeenCalledTimes(2);
+
+    includeOld = false;
+    const beforeSecond = client.conversations.replies.mock.calls.length;
+    await reader("C1", NOW_MS);
+    expect(client.conversations.replies.mock.calls.length).toBe(beforeSecond);
+
+    includeOld = true;
+    const beforeThird = client.conversations.replies.mock.calls.length;
+    await reader("C1", NOW_MS);
+    const refetched = (client.conversations.replies.mock.calls as Array<[{ ts: string }]>)
+      .slice(beforeThird)
+      .map((call) => call[0].ts);
+    expect(refetched).toEqual([oldParent]);
+  });
+
+  it("keeps cached threads separate per channel", async () => {
+    const parentTs = tsMs(NOW_MS - 5000);
+    const latestReply = tsMs(NOW_MS - 4500);
+    const replyByChannel: Record<string, { ts: string; user: string }> = {
+      C1: { ts: tsMs(NOW_MS - 4500), user: "U2" },
+      C2: { ts: tsMs(NOW_MS - 4400), user: "U3" },
+    };
+    const client = makeReaderClient(
+      () => [
+        { ts: parentTs, user: "U1", thread_ts: parentTs, reply_count: 1, latest_reply: latestReply },
+      ],
+      (args) => {
+        const reply = replyByChannel[args.channel];
+        if (args.ts !== parentTs || !reply) {
+          throw new Error(`unexpected replies call for ${args.channel}/${args.ts}`);
+        }
+        return {
+          messages: [
+            { ts: parentTs, user: "U1", thread_ts: parentTs },
+            { ts: reply.ts, user: reply.user, thread_ts: parentTs },
+          ],
+          response_metadata: { next_cursor: "" },
+        };
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    const snap1 = await reader("C1", NOW_MS);
+    const snap2 = await reader("C2", NOW_MS);
+    expect(client.conversations.replies).toHaveBeenCalledTimes(2);
+    const channels = (client.conversations.replies.mock.calls as Array<[{ channel: string }]>).map(
+      (call) => call[0].channel,
+    );
+    expect(channels).toEqual(["C1", "C2"]);
+    expect(snap1.messages.find((m) => m.tsMs === NOW_MS - 4500)?.userId).toBe("U2");
+    expect(snap2.messages.find((m) => m.tsMs === NOW_MS - 4400)?.userId).toBe("U3");
+  });
+
+  it("shares one in-flight read for the same channel and clears it afterward", async () => {
+    const parentTs = tsMs(NOW_MS - 5000);
+    const replyTs = tsMs(NOW_MS - 4500);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const client = makeReaderClient(
+      () => [
+        { ts: parentTs, user: "U1", thread_ts: parentTs, reply_count: 1, latest_reply: replyTs },
+      ],
+      async (args) => {
+        if (args.ts !== parentTs) throw new Error(`unexpected replies call for ${args.ts}`);
+        await gate;
+        return {
+          messages: [
+            { ts: parentTs, user: "U1", thread_ts: parentTs },
+            { ts: replyTs, user: "U2", thread_ts: parentTs },
+          ],
+          response_metadata: { next_cursor: "" },
+        };
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    const first = reader("C1", NOW_MS);
+    const second = reader("C1", NOW_MS);
+    expect(second).toBe(first);
+    release();
+    const [snap1, snap2] = await Promise.all([first, second]);
+    expect(snap2).toEqual(snap1);
+    expect(client.conversations.info).toHaveBeenCalledTimes(1);
+    expect(client.conversations.history).toHaveBeenCalledTimes(1);
+    expect(client.conversations.replies).toHaveBeenCalledTimes(1);
+  });
+
+  it("starts a new read after a failure", async () => {
+    const boom = new Error("history failed");
+    const client = makeReaderClient(
+      () => [],
+      () => ({ messages: [], response_metadata: { next_cursor: "" } }),
+    );
+    client.conversations.history = vi
+      .fn()
+      .mockRejectedValueOnce(boom)
+      .mockResolvedValue({
+        messages: [],
+        response_metadata: { next_cursor: "" },
+      });
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    await expect(reader("C1", NOW_MS)).rejects.toBe(boom);
+    const snap = await reader("C1", NOW_MS);
+    expect(snap.messages).toEqual([]);
+    expect(client.conversations.info).toHaveBeenCalledTimes(2);
+    expect(client.conversations.history).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a channel's cache on NotInChannelError", async () => {
+    const parentTs = tsMs(NOW_MS - 5000);
+    const replyTs = tsMs(NOW_MS - 4500);
+    const client = makeReaderClient(
+      () => [
+        { ts: parentTs, user: "U1", thread_ts: parentTs, reply_count: 1, latest_reply: replyTs },
+      ],
+      (args) => {
+        if (args.ts !== parentTs) throw new Error(`unexpected replies call for ${args.ts}`);
+        return {
+          messages: [
+            { ts: parentTs, user: "U1", thread_ts: parentTs },
+            { ts: replyTs, user: "U2", thread_ts: parentTs },
+          ],
+          response_metadata: { next_cursor: "" },
+        };
+      },
+    );
+    const reader = createChannelReader(client as unknown as WebClient);
+
+    await reader("C1", NOW_MS);
+    expect(client.conversations.replies).toHaveBeenCalledTimes(1);
+
+    client.conversations.info = vi
+      .fn()
+      .mockRejectedValueOnce(slackError("not_in_channel"))
+      .mockResolvedValue({
+        channel: { name: "general", created: 1_600_000_000, is_member: true },
+      });
+    await expect(reader("C1", NOW_MS)).rejects.toBeInstanceOf(NotInChannelError);
+
+    const before = client.conversations.replies.mock.calls.length;
+    await reader("C1", NOW_MS);
+    expect(client.conversations.replies.mock.calls.length).toBe(before + 1);
   });
 });

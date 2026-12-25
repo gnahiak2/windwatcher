@@ -9,7 +9,7 @@ import { buildReport } from "./measure.js";
 import { formatReport } from "./format.js";
 import { createHandler } from "./app.js";
 import { createHealthRoutes } from "./health.js";
-import { NotInChannelError, readChannel } from "./reader.js";
+import { NotInChannelError, createChannelReader } from "./reader.js";
 import { PICKER_ON_ACTION, PICKER_TIME_ACTION, buildPicker, readPickedTime } from "./picker.js";
 
 const compiled = import.meta.url.startsWith("file:///$bunfs/") || import.meta.url.includes("/~BUN/");
@@ -121,8 +121,10 @@ const app = new App({
   deferInitialization: true,
 });
 
+const readChannelCached = createChannelReader(app.client);
+
 const handler = createHandler({
-  readChannel: (channelId: string) => readChannel(app.client, channelId, Date.now()),
+  readChannel: (channelId: string) => readChannelCached(channelId, Date.now()),
   getTimeZone: (userId: string) => getTimeZone(app.client, userId),
   postMessage: async (channelId: string, text: string) => {
     await app.client.chat.postMessage({ channel: channelId, text });
@@ -198,7 +200,7 @@ app.action(PICKER_ON_ACTION, async ({ ack, body, respond }) => {
 const ticker = createTicker({
   store,
   post: async (channelId: string) => {
-    const snapshot = await readChannel(app.client, channelId, Date.now());
+    const snapshot = await readChannelCached(channelId, Date.now());
     const text = formatReport(buildReport(snapshot));
     await app.client.chat.postMessage({ channel: channelId, text });
   },

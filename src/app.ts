@@ -28,6 +28,10 @@ export interface CommandInput {
 const NOT_IN_CHANNEL_REPLY =
   "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.";
 const GENERIC_ERROR_REPLY = "the wind knocked my notes away. try again in a minute.";
+const READING_CHANNEL_PROGRESS_REPLY =
+  "sniffing the wind... busy channels can take a few minutes.";
+const CHECKING_CHANNEL_PROGRESS_REPLY =
+  "checking i can feel the wind here... busy channels can take a few minutes.";
 
 export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promise<void> {
   return async function handle(input: CommandInput): Promise<void> {
@@ -55,6 +59,7 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
 
       switch (command.kind) {
         case "check": {
+          await safeReply(READING_CHANNEL_PROGRESS_REPLY);
           const snapshot = await deps.readChannel(input.channelId);
           const report = buildReport(snapshot);
           await safeReply(formatReport(report));
@@ -62,6 +67,7 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
         }
 
         case "share": {
+          await safeReply(READING_CHANNEL_PROGRESS_REPLY);
           const snapshot = await deps.readChannel(input.channelId);
           const report = buildReport(snapshot);
           try {
@@ -104,6 +110,7 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
         }
 
         case "daily-set": {
+          await safeReply(CHECKING_CHANNEL_PROGRESS_REPLY);
           // Prove the channel can be read first.
           await deps.readChannel(input.channelId);
           // Then get the caller's timezone.
