@@ -10,6 +10,7 @@ import { formatReport } from "./format.js";
 import { createHandler } from "./app.js";
 import { createHealthRoutes } from "./health.js";
 import { NotInChannelError, createChannelReader } from "./reader.js";
+import { OwnPosts } from "./own-posts.js";
 import { PICKER_ON_ACTION, PICKER_TIME_ACTION, buildPicker, readPickedTime } from "./picker.js";
 
 const compiled = import.meta.url.startsWith("file:///$bunfs/") || import.meta.url.includes("/~BUN/");
@@ -50,6 +51,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 const dataPath = path.resolve(projectRoot, "data", "daily.json");
+const ownPostsPath = path.resolve(projectRoot, "data", "own-posts.json");
 
 let store: DailyStore;
 try {
@@ -57,6 +59,15 @@ try {
 } catch (err) {
   const message = err instanceof Error ? err.message : String(err);
   console.error(`windwatcher: could not open settings: ${message}`);
+  process.exit(1);
+}
+
+let ownPosts: OwnPosts;
+try {
+  ownPosts = await OwnPosts.open(ownPostsPath);
+} catch (err) {
+  const message = err instanceof Error ? err.message : String(err);
+  console.error(`windwatcher: could not open own posts: ${message}`);
   process.exit(1);
 }
 
@@ -74,6 +85,15 @@ function describeError(error: unknown): string {
 
 function logError(channelId: string, error: unknown): void {
   console.error(`windwatcher: ${channelId}: ${describeError(error)}`);
+}
+
+async function recordOwnPost(channelId: string, ts: unknown): Promise<void> {
+  if (typeof ts !== "string" || ts.length === 0) return;
+  try {
+    await ownPosts.add(channelId, ts, Date.now());
+  } catch (err) {
+    logError(channelId, err);
+  }
 }
 
 const healthClient = new WebClient(botToken, {
@@ -121,13 +141,16 @@ const app = new App({
   deferInitialization: true,
 });
 
-const readChannelCached = createChannelReader(app.client);
+const readChannelCached = createChannelReader(app.client, (channelId, ts) =>
+  ownPosts.has(channelId, ts),
+);
 
 const handler = createHandler({
   readChannel: (channelId: string) => readChannelCached(channelId, Date.now()),
   getTimeZone: (userId: string) => getTimeZone(app.client, userId),
   postMessage: async (channelId: string, text: string) => {
-    await app.client.chat.postMessage({ channel: channelId, text });
+    const result = await app.client.chat.postMessage({ channel: channelId, text });
+    await recordOwnPost(channelId, result.ts);
   },
   isNotInChannel: (error: unknown) => error instanceof NotInChannelError,
   store,
@@ -201,8 +224,10 @@ const ticker = createTicker({
   store,
   post: async (channelId: string) => {
     const snapshot = await readChannelCached(channelId, Date.now());
-    const text = formatReport(buildReport(snapshot));
-    await app.client.chat.postMessage({ channel: channelId, text });
+    const timeZone = store.get(channelId)?.timeZone ?? "UTC";
+    const text = formatReport(buildReport(snapshot, timeZone));
+    const result = await app.client.chat.postMessage({ channel: channelId, text });
+    await recordOwnPost(channelId, result.ts);
   },
   now: () => Date.now(),
   logError,

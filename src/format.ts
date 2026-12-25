@@ -55,20 +55,21 @@ export function formatReport(r: Report): string {
   // Code block
   lines.push('```');
   
-  // Last human message
-  const lastMessageLine = formatLastMessage(r.stats.lastMessageMs, r.nowMs, r.stats.previousMessages);
-  lines.push(`last human message   ${lastMessageLine}`);
+  // Last message
+  const lastMessageLine = formatLastMessage(
+    r.stats.lastMessageMs,
+    r.nowMs,
+    r.stats.previousMessages,
+    r.timeZone,
+  );
+  lines.push(`last message         ${lastMessageLine}`);
+  
+  const busiestLine = formatBusiestTime(r.stats.busiestStartHour, r.timeZone);
+  lines.push(`busiest time         ${busiestLine}`);
   
   // Messages
   const messagesLine = formatMessages(r.stats.messages, r.stats.previousMessages);
   lines.push(`messages             ${messagesLine}`);
-  
-  // People talking
-  lines.push(`people talking       ${r.stats.talkers} of ${r.stats.members} members`);
-  
-  // Messages with reply
-  const replyRateLine = r.stats.replyRate === null ? 'n/a' : `${Math.round(r.stats.replyRate * 100)}%`;
-  lines.push(`messages with reply  ${replyRateLine}`);
   
   // Longest silence
   const silenceLine = formatSilence(r.stats.longestSilenceMs);
@@ -94,7 +95,12 @@ function verdictEmoji(verdict: string): string {
   }
 }
 
-function formatLastMessage(lastMessageMs: number | null, nowMs: number, previousMessages: number | null): string {
+function formatLastMessage(
+  lastMessageMs: number | null,
+  nowMs: number,
+  previousMessages: number | null,
+  timeZone: string,
+): string {
   if (lastMessageMs === null) {
     // No messages at all
     if (previousMessages === null) {
@@ -105,10 +111,42 @@ function formatLastMessage(lastMessageMs: number | null, nowMs: number, previous
   
   const duration = formatDuration(nowMs - lastMessageMs);
   // "just now" stands alone without "ago"
-  if (duration === 'just now') {
-    return 'just now';
+  const base = duration === 'just now' ? 'just now' : `${duration} ago`;
+  return `${base} (${formatLocalStamp(lastMessageMs, timeZone)})`;
+}
+
+function formatLocalStamp(ms: number, timeZone: string): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(ms));
+
+  const get = (type: Intl.DateTimeFormatPartTypes): string => {
+    const part = parts.find((p) => p.type === type);
+    return part ? part.value : '';
+  };
+
+  const month = get('month').toLowerCase();
+  const day = get('day');
+  let hour = get('hour');
+  const minute = get('minute');
+  if (hour === '24') hour = '00';
+
+  return `${month} ${day}, ${hour}:${minute}`;
+}
+
+function formatBusiestTime(startHour: number | null, timeZone: string): string {
+  if (startHour === null) {
+    return 'not enough messages yet';
   }
-  return `${duration} ago`;
+  const endHour = (startHour + 3) % 24;
+  const start = `${String(startHour).padStart(2, '0')}:00`;
+  const end = `${String(endHour).padStart(2, '0')}:00`;
+  return `${start}-${end} (${timeZone})`;
 }
 
 function formatMessages(messages: number, previousMessages: number | null): string {
