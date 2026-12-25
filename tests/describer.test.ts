@@ -251,6 +251,12 @@ describe("cleanDescription", () => {
     expect(cleanDescription("a".repeat(201))).toBeNull();
   });
 
+  it("keeps :3 and ,,,", () => {
+    expect(cleanDescription("um,,, the wind is napping :3")).toBe(
+      "um,,, the wind is napping :3",
+    );
+  });
+
   it("rejects urls", () => {
     expect(cleanDescription("see https://example.com for wind")).toBeNull();
     expect(cleanDescription("visit http://example.com")).toBeNull();
@@ -450,6 +456,13 @@ describe("model settings", () => {
 
 describe("DESCRIBER_SYSTEM_PROMPT", () => {
   it("states the output rules and safety limits", () => {
+    expect(DESCRIBER_SYSTEM_PROMPT).toContain(
+      "You are a soft, silly, slightly dramatic friend who watches the weather in slack channels and texts casually.",
+    );
+    expect(DESCRIBER_SYSTEM_PROMPT).toContain(
+      "light wind or weather imagery",
+    );
+    expect(DESCRIBER_SYSTEM_PROMPT).toContain('",,," or ":3"');
     expect(DESCRIBER_SYSTEM_PROMPT).toContain("One sentence only");
     expect(DESCRIBER_SYSTEM_PROMPT).toContain("All lowercase");
     expect(DESCRIBER_SYSTEM_PROMPT).toContain("Under 160 characters");

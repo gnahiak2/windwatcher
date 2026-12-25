@@ -37,12 +37,12 @@ export async function renderReport(
 }
 
 const NOT_IN_CHANNEL_REPLY =
-  "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.";
-const GENERIC_ERROR_REPLY = "the wind knocked my notes away. try again in a minute.";
+  "aw, i can't see in here yet. run /invite @windwatcher and try again?";
+const GENERIC_ERROR_REPLY = "oops, i dropped everything. try again in a minute?";
 const READING_CHANNEL_PROGRESS_REPLY =
-  "sniffing the wind... one sec.";
+  "ooh lemme check, one sec,,,";
 const CHECKING_CHANNEL_PROGRESS_REPLY =
-  "checking i can feel the wind here... one sec.";
+  "lemme make sure i can see in here, one sec,,,";
 
 export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promise<void> {
   return async function handle(input: CommandInput): Promise<void> {
@@ -115,11 +115,11 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
           const setting = deps.store.get(input.channelId);
           if (setting) {
             await safeReply(
-              `daily report is on: ${setting.time} (${setting.timeZone}). i'm watching the clouds.`,
+              `daily report is on: ${setting.time} (${setting.timeZone}). see you then :3`,
             );
           } else {
             await safeReply(
-              "daily report is off. quiet skies for now. run /windwatcher on to turn it on.",
+              "daily report is off. run /windwatcher on if you want one :3",
             );
           }
           return;
@@ -127,7 +127,7 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
 
         case "daily-off": {
           await deps.store.remove(input.channelId);
-          await safeReply("daily report is off. the wind is resting.");
+          await safeReply("okay, daily report is off. nap time for me");
           return;
         }
 
@@ -159,7 +159,7 @@ export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promi
           const today = localDateTime(nowMs, timeZone).date;
           const starts = setting.lastPostedDate === today ? "tomorrow" : "today";
           await safeReply(
-            `daily report set for ${setting.time} (${setting.timeZone}), starting ${starts}. i'll go warm up my weather vane.`,
+            `yay, daily report set for ${setting.time} (${setting.timeZone}), starting ${starts} :3`,
           );
           return;
         }

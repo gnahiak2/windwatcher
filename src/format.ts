@@ -2,28 +2,28 @@ import { DAY_MS, type Report, type Verdict } from './types.js';
 
 const QUIPS: Record<Verdict, readonly [string, string, string, string]> = {
   gale: [
-    "hold onto your hats, it's loud in here.",
-    "a full gale. the forecast is all wind.",
-    "batten down the hatches, this channel is blowing.",
-    "gusty and nonstop. bring a windbreaker.",
+    "omg it's so loud in here, i love it",
+    "everybody's talking at once,,, hold onto your hats :3",
+    "so many messages!! i can barely keep up",
+    "this channel had like three coffees today",
   ],
   breezy: [
-    "a nice steady wind. someone's home.",
-    "a gentle breeze. not a hurricane, not a whisper.",
-    "breezy today. the air is moving.",
-    "a pleasant breeze. windows open.",
+    "ooh nice, it's comfy in here :3",
+    "a cozy lil breeze. good vibes only",
+    "someone's home!! hi!!",
+    "not too loud, not too quiet. just right",
   ],
   'barely a breeze': [
-    "i felt something. might've been the fridge.",
-    "a tiny draft. barely worth a jacket.",
-    "the wind is shy today.",
-    "almost still. one leaf moved, maybe.",
+    "it's kinda sleepy in here,,,",
+    "i heard something! oh wait, that was the fridge",
+    "one (1) leaf moved. very exciting",
+    "psst,,, somebody say hi?",
   ],
   'dead calm': [
-    "a tumbleweed rolled by. it didn't stay.",
-    "dead calm. the air is holding its breath.",
-    "not a whisper of wind out there.",
-    "the wind is on vacation.",
+    "um,,, hello? anybody? :c",
+    "it's so quiet i can hear myself blink",
+    "a tumbleweed rolled by. we're friends now",
+    "this channel fell asleep and forgot its alarm",
   ],
 };
 
@@ -47,7 +47,7 @@ export function formatReport(r: Report, description?: string | null): string {
   
   // Headline
   const channelName = r.channelName.startsWith('#') ? r.channelName : `#${r.channelName}`;
-  lines.push(`${emoji} ${channelName}: ${r.verdict}`);
+  lines.push(`${emoji} ${channelName}: ${r.verdict} ${verdictFace(r.verdict)}`);
   lines.push(`deadness ${r.score}/100 · ${windowLabel}`);
   const quip =
     description !== undefined && description !== null && description.length > 0
@@ -96,6 +96,21 @@ function verdictEmoji(verdict: string): string {
       return '🪦';
     default:
       return '🍃';
+  }
+}
+
+function verdictFace(verdict: string): string {
+  switch (verdict) {
+    case 'gale':
+      return '\\(^o^)/';
+    case 'breezy':
+      return '(^-^)';
+    case 'barely a breeze':
+      return '(-_-) zzz';
+    case 'dead calm':
+      return '(x_x)';
+    default:
+      return '(-_-) zzz';
   }
 }
 
@@ -202,12 +217,12 @@ export function formatDuration(ms: number): string {
 
 export const HELP_TEXT = [
   '```',
-  '/windwatcher              sniff the wind in this channel',
-  '/windwatcher share        tell the whole channel how dead it is',
-  '/windwatcher daily        see if the daily report is on',
-  '/windwatcher on           pick a time for a daily report',
+  '/windwatcher              see how dead this channel is',
+  '/windwatcher share        show everybody the report',
+  '/windwatcher daily        check if daily reports are on',
+  '/windwatcher on           pick a time for daily reports',
   '/windwatcher on 09:00     skip the picker, just set it',
-  '/windwatcher off          let the wind rest (no more daily reports)',
-  '/windwatcher help         you are here',
+  '/windwatcher off          no more daily reports, i\'ll nap',
+  '/windwatcher help         you are here :3',
   '```',
 ].join('\n');

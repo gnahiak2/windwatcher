@@ -18,7 +18,7 @@ describe("buildPicker", () => {
     expect(section.type).toBe("section");
     expect(section.text).toEqual({
       type: "plain_text",
-      text: "when should the daily report blow in? times are in your slack timezone.",
+      text: "when do you want the daily report? times are in your slack timezone :3",
     });
 
     expect(actions.type).toBe("actions");
@@ -36,7 +36,7 @@ describe("buildPicker", () => {
     expect(button).toEqual({
       type: "button",
       action_id: PICKER_ON_ACTION,
-      text: { type: "plain_text", text: "turn on" },
+      text: { type: "plain_text", text: "turn it on :3" },
       style: "primary",
     });
   });

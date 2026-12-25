@@ -2,6 +2,8 @@ import type { WebClient } from "@slack/web-api";
 import { DAY_MS } from "./types.js";
 import type { ChannelSnapshot } from "./types.js";
 
+const HISTORY_PAGE_LIMIT = 999;
+
 export class NotInChannelError extends Error {
   constructor(message = "not in channel") {
     super(message);
@@ -138,7 +140,7 @@ async function readChannelInternal(
         oldest,
         latest,
         inclusive: true,
-        limit: 200,
+        limit: HISTORY_PAGE_LIMIT,
         ...(cursor ? { cursor } : {}),
       }),
     );

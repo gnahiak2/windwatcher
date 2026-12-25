@@ -12,7 +12,7 @@ export function buildPicker(initialTime: string): { text: string; blocks: KnownB
         type: "section",
         text: {
           type: "plain_text",
-          text: "when should the daily report blow in? times are in your slack timezone.",
+          text: "when do you want the daily report? times are in your slack timezone :3",
         },
       },
       {
@@ -29,7 +29,7 @@ export function buildPicker(initialTime: string): { text: string; blocks: KnownB
             action_id: PICKER_ON_ACTION,
             text: {
               type: "plain_text",
-              text: "turn on",
+              text: "turn it on :3",
             },
             style: "primary",
           },

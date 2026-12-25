@@ -4,9 +4,9 @@ import { formatReport } from "../src/format.js";
 import { buildReport } from "../src/measure.js";
 import type { ChannelSnapshot, DailySetting, Report } from "../src/types.js";
 
-const READING_PROGRESS_REPLY = "sniffing the wind... one sec.";
+const READING_PROGRESS_REPLY = "ooh lemme check, one sec,,,";
 const DAILY_SET_PROGRESS_REPLY =
-  "checking i can feel the wind here... one sec.";
+  "lemme make sure i can see in here, one sec,,,";
 
 function snapshot(): ChannelSnapshot {
   const nowMs = 10_000 * 86_400_000;
@@ -224,7 +224,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
-      "daily report is off. quiet skies for now. run /windwatcher on to turn it on.",
+      "daily report is off. run /windwatcher on if you want one :3",
     ]);
   });
 
@@ -242,7 +242,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(replies).toEqual([
-      "daily report is on: 09:00 (America/New_York). i'm watching the clouds.",
+      "daily report is on: 09:00 (America/New_York). see you then :3",
     ]);
   });
 
@@ -261,7 +261,7 @@ describe("createHandler", () => {
 
     expect(deps.store.remove).toHaveBeenCalledWith("C123");
     expect(deps.storeData.has("C123")).toBe(false);
-    expect(replies).toEqual(["daily report is off. the wind is resting."]);
+    expect(replies).toEqual(["okay, daily report is off. nap time for me"]);
   });
 
   it("on with no setting offers 09:00 and does not change the store", async () => {
@@ -318,7 +318,7 @@ describe("createHandler", () => {
     await handler(input);
 
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
-    expect(replies).toEqual(["the wind knocked my notes away. try again in a minute."]);
+    expect(replies).toEqual(["oops, i dropped everything. try again in a minute?"]);
   });
 
   it("daily-set saves and replies starting tomorrow when time already passed today", async () => {
@@ -342,7 +342,7 @@ describe("createHandler", () => {
     });
     expect(replies).toEqual([
       DAILY_SET_PROGRESS_REPLY,
-      "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
+      "yay, daily report set for 09:00 (America/New_York), starting tomorrow :3",
     ]);
   });
 
@@ -364,7 +364,7 @@ describe("createHandler", () => {
     });
     expect(replies).toEqual([
       DAILY_SET_PROGRESS_REPLY,
-      "daily report set for 09:00 (America/New_York), starting today. i'll go warm up my weather vane.",
+      "yay, daily report set for 09:00 (America/New_York), starting today :3",
     ]);
   });
 
@@ -386,7 +386,7 @@ describe("createHandler", () => {
     expect(saved?.lastPostedDate).toBe("2026-03-15");
     expect(replies).toEqual([
       DAILY_SET_PROGRESS_REPLY,
-      "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
+      "yay, daily report set for 09:00 (America/New_York), starting tomorrow :3",
     ]);
   });
 
@@ -406,7 +406,7 @@ describe("createHandler", () => {
     expect(deps.storeData.size).toBe(0);
     expect(replies).toEqual([
       DAILY_SET_PROGRESS_REPLY,
-      "the wind knocked my notes away. try again in a minute.",
+      "oops, i dropped everything. try again in a minute?",
     ]);
   });
 
@@ -426,7 +426,7 @@ describe("createHandler", () => {
     expect(deps.storeData.size).toBe(0);
     expect(replies).toEqual([
       DAILY_SET_PROGRESS_REPLY,
-      "the wind knocked my notes away. try again in a minute.",
+      "oops, i dropped everything. try again in a minute?",
     ]);
   });
 
@@ -444,7 +444,7 @@ describe("createHandler", () => {
     expect(set).toHaveBeenCalledTimes(1);
     expect(replies).toEqual([
       DAILY_SET_PROGRESS_REPLY,
-      "the wind knocked my notes away. try again in a minute.",
+      "oops, i dropped everything. try again in a minute?",
     ]);
     expect(deps.errors).toHaveLength(1);
     expect(deps.errors[0].channelId).toBe("C123");
@@ -463,7 +463,7 @@ describe("createHandler", () => {
 
     expect(replies).toEqual([
       READING_PROGRESS_REPLY,
-      "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
+      "aw, i can't see in here yet. run /invite @windwatcher and try again?",
     ]);
     expect(deps.errors).toHaveLength(0);
   });
@@ -481,7 +481,7 @@ describe("createHandler", () => {
 
     expect(replies).toEqual([
       DAILY_SET_PROGRESS_REPLY,
-      "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
+      "aw, i can't see in here yet. run /invite @windwatcher and try again?",
     ]);
     expect(deps.store.set).not.toHaveBeenCalled();
   });
@@ -501,7 +501,7 @@ describe("createHandler", () => {
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
     expect(replies).toEqual([
       READING_PROGRESS_REPLY,
-      "the wind knocked my notes away. try again in a minute.",
+      "oops, i dropped everything. try again in a minute?",
     ]);
   });
 
@@ -520,7 +520,7 @@ describe("createHandler", () => {
     expect(deps.errors).toEqual([{ channelId: "C123", error: boom }]);
     expect(replies).toEqual([
       READING_PROGRESS_REPLY,
-      "the wind knocked my notes away. try again in a minute.",
+      "oops, i dropped everything. try again in a minute?",
     ]);
   });
 
@@ -537,7 +537,7 @@ describe("createHandler", () => {
 
     expect(replies).toEqual([
       READING_PROGRESS_REPLY,
-      "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.",
+      "aw, i can't see in here yet. run /invite @windwatcher and try again?",
     ]);
   });
 
@@ -599,7 +599,7 @@ describe("createHandler", () => {
     await expect(handler(input)).resolves.toBeUndefined();
     expect(replies).toEqual([
       READING_PROGRESS_REPLY,
-      "the wind knocked my notes away. try again in a minute.",
+      "oops, i dropped everything. try again in a minute?",
     ]);
     expect(deps.errors[0].channelId).toBe("C123");
   });
@@ -727,7 +727,7 @@ describe("createHandler", () => {
     expect(deps.store.set).toHaveBeenCalledTimes(1);
     expect(deps.errors).toEqual([{ channelId: "C123", error: progressErr }]);
     expect(replies).toEqual([
-      "daily report set for 09:00 (America/New_York), starting tomorrow. i'll go warm up my weather vane.",
+      "yay, daily report set for 09:00 (America/New_York), starting tomorrow :3",
     ]);
   });
 
