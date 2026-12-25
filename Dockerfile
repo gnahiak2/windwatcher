@@ -24,6 +24,8 @@ COPY --from=builder /app/dist/windwatcher /app/windwatcher
 
 ENV NODE_ENV=production
 
+EXPOSE 3000
+
 USER bun
 
 CMD ["/app/windwatcher"]

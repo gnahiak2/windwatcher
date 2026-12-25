@@ -26,7 +26,7 @@ function isMissingOrPlaceholder(value: string | undefined, placeholder: string):
 
 const tokenChecks: Array<{ name: string; value: string | undefined; placeholder: string }> = [
   { name: "SLACK_BOT_TOKEN", value: process.env.SLACK_BOT_TOKEN, placeholder: "xoxb-" },
-  { name: "SLACK_APP_TOKEN", value: process.env.SLACK_APP_TOKEN, placeholder: "xapp-" },
+  { name: "SLACK_SIGNING_SECRET", value: process.env.SLACK_SIGNING_SECRET, placeholder: "" },
 ];
 
 const missing = tokenChecks
@@ -39,7 +39,14 @@ if (missing.length > 0) {
 }
 
 const botToken = process.env.SLACK_BOT_TOKEN!.trim();
-const appToken = process.env.SLACK_APP_TOKEN!.trim();
+const signingSecret = process.env.SLACK_SIGNING_SECRET!.trim();
+
+const portText = (process.env.PORT ?? "").trim() || "3000";
+const port = /^\d+$/.test(portText) ? Number(portText) : NaN;
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error(`windwatcher: invalid PORT "${portText}": must be an integer between 1 and 65535`);
+  process.exit(1);
+}
 
 const dataPath = path.resolve(projectRoot, "data", "daily.json");
 
@@ -79,8 +86,9 @@ async function getTimeZone(client: WebClient, userId: string): Promise<string> {
 
 const app = new App({
   token: botToken,
-  appToken,
-  socketMode: true,
+  signingSecret,
+  socketMode: false,
+  endpoints: ["/slack/windwatcher/events"],
   deferInitialization: true,
 });
 
@@ -216,16 +224,18 @@ async function tickSafely(): Promise<void> {
 
 try {
   await app.init();
-  await app.start();
+  await app.start(port);
 } catch (err) {
   console.error(`windwatcher: could not connect to Slack: ${describeError(err)}`);
   if (isTokenError(getSlackErrorCode(err))) {
-    console.error("check SLACK_BOT_TOKEN and SLACK_APP_TOKEN in .env.");
+    console.error("check SLACK_BOT_TOKEN and SLACK_SIGNING_SECRET in .env.");
   }
   process.exit(1);
 }
 
-console.log("mrrp~ windwatcher is running! press ctrl+c to stop :3");
+console.log(
+  `mrrp~ windwatcher is listening on port ${port} at /slack/windwatcher/events! press ctrl+c to stop :3`,
+);
 
 await tickSafely();
 interval = setInterval(() => {

@@ -36,25 +36,25 @@ the one-liner changes from day to day. even the forecast has moods.
 
 1. go to <https://api.slack.com/apps> and create a new app **from an app manifest**.
 2. pick your workspace.
-3. paste the contents of [`manifest.json`](./manifest.json) as the manifest.
+3. replace `YOUR_PUBLIC_HOST` in [`manifest.json`](./manifest.json) with your public host, then paste the contents as the manifest.
 4. create the app.
 
-the manifest turns on Socket Mode, adds the `/windwatcher` command, and requests only these bot scopes: `commands`, `chat:write`, `channels:history`, `groups:history`, `channels:read`, `groups:read`, `users:read`. it does not use event subscriptions.
+the manifest turns off Socket Mode, adds the `/windwatcher` command, and requests only these bot scopes: `commands`, `chat:write`, `channels:history`, `groups:history`, `channels:read`, `groups:read`, `users:read`. it does not use event subscriptions. both the slash command and interactivity send requests to `https://<your-host>/slack/windwatcher/events`.
 
-if you created the Slack app from an older manifest, paste the updated [`manifest.json`](./manifest.json) into your app's **App Manifest** page, because the picker needs interactivity turned on.
+if you created the Slack app from an older manifest, paste the updated [`manifest.json`](./manifest.json) into your app's **App Manifest** page, because the picker needs interactivity turned on. you can also set the request URL to `https://<your-host>/slack/windwatcher/events` directly in the app's **Slash Commands** and **Interactivity & Shortcuts** settings.
 
-## get the tokens
+## get the token and signing secret
 
-you need two tokens in your `.env` file:
+you need two values in your `.env` file:
 
 - **Bot token** (`SLACK_BOT_TOKEN`, starts with `xoxb-`): in your app settings, go to **OAuth & Permissions**, install the app to your workspace, then copy the **Bot User OAuth Token**.
-- **App-level token** (`SLACK_APP_TOKEN`, starts with `xapp-`): in your app settings, go to **Basic Information** → **App-Level Tokens** → **Generate Token and Scopes**. give it a name and add the `connections:write` scope, then generate and copy the token.
+- **Signing secret** (`SLACK_SIGNING_SECRET`): in your app settings, go to **Basic Information** → **App Credentials** → **Signing Secret**.
 
-keep both tokens private. do not commit them.
+keep both private. do not commit them. `PORT` is optional and defaults to `3000`.
 
 ## run with docker compose
 
-1. copy the example env file and fill in your tokens:
+1. copy the example env file and fill in your token and signing secret:
 
    ```sh
    cp .env.example .env
@@ -78,9 +78,9 @@ keep both tokens private. do not commit them.
    docker compose down
    ```
 
-windwatcher connects with Socket Mode, so it does not need a public URL. it only works while the container or process is running.
+windwatcher listens on port `3000` (or `PORT` from `.env`) and serves `/slack/windwatcher/events`, so it needs a public HTTPS URL that forwards to that port. Slack sends slash commands, events, and picker button clicks there, so put a reverse proxy or tunnel (like nginx or cloudflared) in front of it and set the request URL in your Slack app to `https://<your-host>/slack/windwatcher/events`. compose publishes `3000:3000`; if you change `PORT`, update the port mapping to match. it only works while the container or process is running.
 
-if the tokens are wrong or missing, the container will restart repeatedly. check the reason in the logs with `docker compose logs -f`.
+if the token or signing secret is wrong or missing, the container will restart repeatedly. check the reason in the logs with `docker compose logs -f`.
 
 run only one copy of windwatcher per Slack app. if two copies are running, each one can post the daily report. one weather station is enough. two is a tornado.
 
@@ -90,7 +90,7 @@ daily settings are stored in a Docker volume mounted at `/app/data`. `docker com
 
 you need [Bun](https://bun.sh/) installed.
 
-1. copy the example env file and fill in your tokens:
+1. copy the example env file and fill in your token and signing secret:
 
    ```sh
    cp .env.example .env
@@ -108,7 +108,7 @@ you need [Bun](https://bun.sh/) installed.
    bun start
    ```
 
-windwatcher connects with Socket Mode, so it does not need a public URL. it only works while the container or process is running. stop it with `ctrl+c`.
+windwatcher listens on port `3000` (or `PORT` from `.env`) and serves `/slack/windwatcher/events`, so it needs a public HTTPS URL that forwards to that port. use a reverse proxy or tunnel, and set the request URL in your Slack app to `https://<your-host>/slack/windwatcher/events`. it only works while the process is running. stop it with `ctrl+c`.
 
 ### build a standalone binary
 

@@ -67,4 +67,4 @@ jobs:
             exit 1
           fi
           echo "$output"
-          grep -q "Missing or placeholder token: SLACK_BOT_TOKEN, SLACK_APP_TOKEN" <<< "$output"
+          grep -q "Missing or placeholder token: SLACK_BOT_TOKEN, SLACK_SIGNING_SECRET" <<< "$output"
