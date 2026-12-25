@@ -6,7 +6,7 @@
   "type": "module",
   "packageManager": "bun@1.5.0",
   "scripts": {
-    "start": "bun src/index.ts",
+    "start": "bun --smol src/index.ts",
     "build": "bun build src/index.ts --compile --minify --bytecode --format=esm --compile-exec-argv=--smol --outfile=dist/windwatcher",
     "test": "bun test",
     "typecheck": "tsc --noEmit"
