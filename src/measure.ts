@@ -1,6 +1,31 @@
 import { DAY_MS, WINDOW_DAYS } from "./types.js";
 import type { ChannelSnapshot, ChannelStats, Report, Verdict } from "./types.js";
 
+function countThreadReplies(
+  threadReplies: ChannelSnapshot["threadReplies"],
+  startMs: number,
+  endMs: number,
+  endInclusive: boolean,
+): number {
+  let total = 0;
+  for (const thread of threadReplies) {
+    const inRange =
+      thread.atMs >= startMs &&
+      (endInclusive ? thread.atMs <= endMs : thread.atMs < endMs);
+    if (inRange) total += thread.count;
+  }
+  return total;
+}
+
+function computeLastMessageMs(messageTimesMs: number[], nowMs: number): number | null {
+  let latest: number | null = null;
+  for (const ms of messageTimesMs) {
+    if (ms > nowMs) continue;
+    if (latest === null || ms > latest) latest = ms;
+  }
+  return latest;
+}
+
 export function computeStats(s: ChannelSnapshot, timeZone: string = "UTC"): ChannelStats {
   const windowStart = Math.max(s.createdMs, s.nowMs - WINDOW_DAYS * DAY_MS);
   const windowDays = Math.max(1, (s.nowMs - windowStart) / DAY_MS);
@@ -11,10 +36,14 @@ export function computeStats(s: ChannelSnapshot, timeZone: string = "UTC"): Chan
   const previousStart = windowStart - WINDOW_DAYS * DAY_MS;
   const previousFullyCovered = s.createdMs <= previousStart;
   const previousMessages = previousFullyCovered
-    ? s.messageTimesMs.filter((tsMs) => tsMs >= previousStart && tsMs < windowStart).length
+    ? s.messageTimesMs.filter((tsMs) => tsMs >= previousStart && tsMs < windowStart).length +
+      countThreadReplies(s.threadReplies, previousStart, windowStart, false)
     : null;
 
-  const lastMessageMs = s.lastActivityMs;
+  const messages =
+    windowMessages.length +
+    countThreadReplies(s.threadReplies, windowStart, s.nowMs, true);
+  const lastMessageMs = computeLastMessageMs(s.messageTimesMs, s.nowMs);
   const longestSilenceMs = computeLongestSilence(
     windowStart,
     s.nowMs,
@@ -25,7 +54,7 @@ export function computeStats(s: ChannelSnapshot, timeZone: string = "UTC"): Chan
   return {
     windowDays,
     lastMessageMs,
-    messages: windowMessages.length,
+    messages,
     previousMessages,
     longestSilenceMs,
     busiestStartHour,

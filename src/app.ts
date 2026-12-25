@@ -40,9 +40,9 @@ const NOT_IN_CHANNEL_REPLY =
   "my wind sensors can't reach this channel yet. run /invite @windwatcher and try again.";
 const GENERIC_ERROR_REPLY = "the wind knocked my notes away. try again in a minute.";
 const READING_CHANNEL_PROGRESS_REPLY =
-  "sniffing the wind... busy channels can take a few minutes.";
+  "sniffing the wind... one sec.";
 const CHECKING_CHANNEL_PROGRESS_REPLY =
-  "checking i can feel the wind here... busy channels can take a few minutes.";
+  "checking i can feel the wind here... one sec.";
 
 export function createHandler(deps: HandlerDeps): (input: CommandInput) => Promise<void> {
   return async function handle(input: CommandInput): Promise<void> {

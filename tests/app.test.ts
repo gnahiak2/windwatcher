@@ -4,10 +4,9 @@ import { formatReport } from "../src/format.js";
 import { buildReport } from "../src/measure.js";
 import type { ChannelSnapshot, DailySetting, Report } from "../src/types.js";
 
-const READING_PROGRESS_REPLY =
-  "sniffing the wind... busy channels can take a few minutes.";
+const READING_PROGRESS_REPLY = "sniffing the wind... one sec.";
 const DAILY_SET_PROGRESS_REPLY =
-  "checking i can feel the wind here... busy channels can take a few minutes.";
+  "checking i can feel the wind here... one sec.";
 
 function snapshot(): ChannelSnapshot {
   const nowMs = 10_000 * 86_400_000;
@@ -17,6 +16,7 @@ function snapshot(): ChannelSnapshot {
     createdMs: 0,
     nowMs,
     messageTimesMs: [ts],
+    threadReplies: [],
     lastActivityMs: ts,
   };
 }
@@ -30,6 +30,7 @@ function busySnapshot(): ChannelSnapshot {
     createdMs: 0,
     nowMs,
     messageTimesMs,
+    threadReplies: [],
     lastActivityMs: messageTimesMs[messageTimesMs.length - 1],
   };
 }
